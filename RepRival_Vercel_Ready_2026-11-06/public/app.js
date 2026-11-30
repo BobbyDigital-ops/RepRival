@@ -2686,21 +2686,48 @@
  if(!a.finisherDraft){a.finisherDraft={format:'sets',theme:'pump',count:1,rounds:2,duration:5,exercises:[]};generateFinisher();}
  const f=a.finisherDraft,R=window.RepRivalRelease20261130,lib=window.REPRIVAL_EXERCISE_LIBRARY;
  const expected=f.format==='sets'?f.count*2:3;
- const select=(id,values)=>`<select id="${id}" class="input">${values.map(([value,label])=>`<option value="${value}" ${String(f[id.replace('finisher','').toLowerCase()])===String(value)?'selected':''}>${label}</option>`).join('')}</select>`;
  const options=(id,items,selected)=>`<select id="${id}" class="input">${items.map(([v,label])=>`<option value="${v}" ${String(selected)===String(v)?'selected':''}>${label}</option>`).join('')}</select>`;
  const pool=R.candidates(f.format,profile().equipment||[]).sort((a,b)=>a.name.localeCompare(b.name));
- return `<section class="card section stack mt16 rr-finisher-card"><h3>Optional finisher</h3><p class="subhead">Choose a little extra strength work or a short timed challenge. Completely optional.</p>
- <label>Format ${options('finisherFormat',[['sets','Additional sets'],['emom','EMOM · every minute'],['amrap','AMRAP · as many rounds']],f.format)}</label>
- ${f.format==='sets'?`<label>Supersets ${options('finisherCount',[[1,'1 superset'],[2,'2 supersets']],f.count)}</label><label>Rounds ${options('finisherRounds',[[2,'2 rounds'],[3,'3 rounds']],f.rounds)}</label>`:`<label>Theme ${options('finisherTheme',[['pump','Muscle pump'],['full','Full body'],['core','Core'],['conditioning','Conditioning']],f.theme)}</label><label>Duration ${options('finisherDuration',[[5,'5 minutes'],[10,'10 minutes'],[15,'15 minutes']],f.duration)}</label>`}
- ${f.exercises.map((entry,i)=>{const ex=lib.byId[entry.id],focus=i%2===0?'Extend workout focus':'Underworked muscle';
- return `<div class="rr-finisher-exercise"><div class="row" style="justify-content:space-between"><strong>${f.format==='sets'?focus:`Movement ${i+1}`}</strong><button type="button" class="btn text" data-action="finisher-swap" data-index="${i}">Swap</button></div>
- <select class="input" data-finisher-exercise="${i}">${pool.map(p=>`<option value="${esc(p.id)}" ${p.id===entry.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
- <div class="rr-finisher-fields"><label>Reps<input class="input" type="number" min="1" max="99" inputmode="numeric" data-finisher-reps="${i}" value="${entry.reps}"></label>
- <label>Weight (kg)<input class="input" type="number" min="0" max="300" step="0.5" inputmode="decimal" data-finisher-weight="${i}" value="${entry.weight}" ${ex?.load==='bodyweight'?'disabled':''}></label></div></div>`}).join('')}
- ${f.exercises.length!==expected?'<p class="subhead">Not enough compatible exercises for this option.</p>':''}
- ${f.format==='emom'?'<p class="fineprint">Short, quick movements and conservative reps leave recovery time each minute. One-arm rows are excluded from EMOM.</p>':''}
- <button type="button" class="btn outline full" data-action="finisher-shuffle">⇄ Shuffle all movements</button>
- ${f.exercises.length===expected?`<button type="button" class="btn primary full" data-action="finisher-start">${f.format==='sets'?'Start extra sets':`Start ${f.duration}-minute ${f.format.toUpperCase()}`}</button>`:''}</section>`;
+ return `<section class="card section mt16 rr-finisher-card" aria-labelledby="rr-finisher-heading">
+    <header class="rr-finisher-hero">
+      <div class="rr-finisher-kicker"><span class="rr-finisher-pulse" aria-hidden="true"></span> OPTIONAL BONUS</div>
+      <h3 id="rr-finisher-heading">One more round?</h3>
+      <p>Finish strong, or skip this and save your workout. It's completely optional.</p>
+    </header>
+    <div class="rr-finisher-setup">
+      <label class="rr-finisher-select-field"><span>FORMAT</span>${options('finisherFormat',[['sets','Additional sets'],['emom','EMOM · every minute'],['amrap','AMRAP · as many rounds']],f.format)}</label>
+      ${f.format==='sets'?`
+        <label class="rr-finisher-select-field"><span>SUPERSETS</span>${options('finisherCount',[[1,'1 superset'],[2,'2 supersets']],f.count)}</label>
+        <label class="rr-finisher-select-field"><span>ROUNDS</span>${options('finisherRounds',[[2,'2 rounds'],[3,'3 rounds']],f.rounds)}</label>`:`
+        <label class="rr-finisher-select-field"><span>FOCUS</span>${options('finisherTheme',[['pump','Muscle pump'],['full','Full body'],['core','Core'],['conditioning','Conditioning']],f.theme)}</label>
+        <label class="rr-finisher-select-field"><span>DURATION</span>${options('finisherDuration',[[5,'5 minutes'],[10,'10 minutes'],[15,'15 minutes']],f.duration)}</label>`}
+    </div>
+    <div class="rr-finisher-list-heading">
+      <div><span>YOUR FINISHER</span><h4>${f.exercises.length} movements</h4></div>
+      <button type="button" class="btn outline rr-finisher-shuffle-all" data-action="finisher-shuffle">↻ Shuffle all</button>
+    </div>
+    <div class="rr-finisher-movement-list">
+    ${f.exercises.map((entry,i)=>{
+      const ex=lib.byId[entry.id],focus=i%2===0?'Workout focus':'Balance the load';
+      const weightUnit=ex?.load==='combined'?'kg total':ex?.equipment?.includes('kettlebell')?'kg · KB':ex?.load==='single'?'kg · single':'kg';
+      return `<article class="rr-finisher-exercise">
+        <div class="rr-finisher-item-head"><div><span class="rr-finisher-item-num">${String(i+1).padStart(2,'0')}</span>
+        <span class="rr-finisher-item-focus">${f.format==='sets'?focus:'CIRCUIT MOVEMENT'}</span></div>
+        <button type="button" class="btn text rr-finisher-swap" data-action="finisher-swap" data-index="${i}">↻ Swap</button></div>
+        <label class="rr-finisher-movement-picker"><span>MOVEMENT</span><select class="input" data-finisher-exercise="${i}">${pool.map(p=>`<option value="${esc(p.id)}" ${p.id===entry.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+        <div class="rr-finisher-fields">
+          <label><span>REPS</span><input class="input" type="number" min="1" max="99" inputmode="numeric" data-finisher-reps="${i}" value="${entry.reps}"></label>
+          <label><span>WEIGHT · ${weightUnit}</span><input class="input" type="number" min="0" max="300" step="0.5" inputmode="decimal" data-finisher-weight="${i}" value="${entry.weight}" ${ex?.load==='bodyweight'?'disabled':''}></label>
+        </div>
+      </article>`;
+    }).join('')}
+    </div>
+    ${f.exercises.length!==expected?'<p class="rr-finisher-notice">Not enough compatible movements for this format.</p>':''}
+    ${f.format==='emom'?'<p class="rr-finisher-tip">EMOM uses quick movements and manageable reps, leaving a little recovery each minute.</p>':''}
+    ${f.exercises.length===expected?`<button type="button" class="btn primary full rr-finisher-start" data-action="finisher-start">${f.format==='sets'?'Start extra sets':`Start ${f.duration}-minute ${f.format.toUpperCase()}`}</button>`:''}
+    <p class="rr-finisher-footer">Optional extra work · your main workout is already complete</p>
+  </section>`;
+
 }
 
   function handleFinisherChange(e){
