@@ -797,7 +797,7 @@
   const sameExercise=(logged,exId)=>canonicalExercise(logged?.exId||logged?.name)===canonicalExercise(exId);
   function exerciseLastSet(exId,activeLogs=[]){
     const current=[...activeLogs].reverse().find(l=>l&&!l.skipped&&sameExercise(l,exId));
-    return current||[...allLogs()].reverse().find(l=>l&&!l.skipped&&sameExercise(l,exId))||null;
+    return current||[...allLogs()].reverse().find(l=>l&&!l.skipped&&!['emom','amrap'].includes(l.finisherFormat)&&sameExercise(l,exId))||null;
   }
   function score(log){
     if(!log||log.skipped||log.reps<=0)return 0;
@@ -841,7 +841,7 @@
   }
   function bestByExercise(logs){
     const result={};
-    logs.forEach(l=>{if(l&&!l.skipped){const id=canonicalExercise(l.exId||l.name);if(!result[id]||score(l)>score(result[id]))result[id]=l;}});
+    logs.forEach(l=>{if(l&&!l.skipped&&l.finisherFormat!=='emom'&&l.finisherFormat!=='amrap'){const id=canonicalExercise(l.exId||l.name);if(!result[id]||score(l)>score(result[id]))result[id]=l;}});
     return result;
   }
   function recentExercises(muscle){
@@ -1033,7 +1033,7 @@
   function comparableSessions(movement){
     if(!movement)return [];
     return state.history.map(s=>{
-      const logs=(s.logs||[]).filter(l=>sameExercise(l,movement.id) && !l.skipped);
+      const logs=(s.logs||[]).filter(l=>sameExercise(l,movement.id) && !l.skipped && !['emom','amrap'].includes(l.finisherFormat));
       if(!logs.length)return null;
       const best=bestSet(logs);
       const volume = logs.reduce((a,l)=>a+setVolume(l),0);
@@ -1074,7 +1074,7 @@
     const rir=all.filter(l=>l.rir!=null);
     return {workouts:data.length,sets:all.length,totalReps:all.reduce((a,l)=>a+l.reps,0),volume:vol,avgRir:rir.length?rir.reduce((a,l)=>a+Number(l.rir),0)/rir.length:null};
   }
-  function historyForMovement(exId){return state.history.flatMap(s=>(s.logs||[]).filter(l=>l.exId===exId));}
+  function historyForMovement(exId){return state.history.flatMap(s=>(s.logs||[]).filter(l=>sameExercise(l,exId)&&!['emom','amrap'].includes(l.finisherFormat)));}
   function personalBests(exId){
     const entries=historyForMovement(exId);
     if(!entries.length)return null;
