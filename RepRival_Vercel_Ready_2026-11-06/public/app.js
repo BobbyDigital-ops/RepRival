@@ -2436,6 +2436,21 @@
         const exTasks = tasks.filter(tk => tk.pi === t.pi && tk.ei === t.ei);
         const hasSkippedInEx = exTasks.some(tk => a.logs[tk.index]?.skipped);
         const differsFromRec = (ex.load !== 'bodyweight' && resolved.rec.weight !== '' && Number(resolved.rec.weight) !== Number(resolved.weight)) || (Number(resolved.rec.reps) !== Number(resolved.reps));
+        // Always make progressive overload accessible. The engine's evidence-led
+        // recommendation wins; otherwise offer an explicitly optional, small
+        // increment instead of hiding the control on an already-prefilled set.
+        const currentReps = Math.max(1, Math.min(99, Number(resolved.reps)||ex.min||1));
+        const currentLoad = Number(resolved.weight)||0;
+        const availableNextLoad = ex.load==='bodyweight'?currentLoad:stepLoad(currentLoad,+1,ex);
+        const canStepLoad = ex.load!=='bodyweight' && availableNextLoad>currentLoad;
+        const optionalTarget = differsFromRec
+          ? {weight:resolved.rec.weight,reps:resolved.rec.reps}
+          : currentReps >= Number(ex.max||99) && canStepLoad
+            ? {weight:availableNextLoad,reps:Math.max(1,Number(ex.min)||1)}
+            : {weight:resolved.weight,reps:Math.min(99,currentReps+1)};
+        const overloadChanges = Number(optionalTarget.reps)!==currentReps ||
+          (ex.load!=='bodyweight'&&Number(optionalTarget.weight)!==currentLoad);
+        const overloadIsOptional = !differsFromRec;
         const availableLoads = getAvailableLoadsForExercise(ex);
         const minAvailable = availableLoads[0] ?? 0;
         const maxAvailable = availableLoads[availableLoads.length - 1] ?? (perDb ? (isSingle ? 27.5 : 55) : 100);
@@ -2458,15 +2473,18 @@
             <div class="cue-stack">${movementCue(ex)}</div>
           </div>
 
-          <!-- Historical performance is already reflected in the default fields.
-               Keep the PB note above; only surface a recommendation if it differs. -->
-          ${differsFromRec ? `
-          <div class="overload-badge rr-session-recommendation has-overload" aria-label="Progression suggestion">
-            <div class="rr-recommendation-text"><span>PROGRESSION IDEA</span>
-              <strong>Why not try ${resolved.rec.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(resolved.rec.weight,ex)):''} × ${resolved.rec.reps} reps?</strong>
+          <!-- Keep a concise overload control available on every movement. -->
+          <div class="overload-badge rr-session-recommendation ${differsFromRec?'has-overload':''}" aria-label="Progressive overload option">
+            <div class="rr-recommendation-text">
+              <span>${overloadIsOptional?'OPTIONAL PROGRESSION':'PROGRESSION IDEA'}</span>
+              <strong>${overloadChanges
+                ? `Why not try ${optionalTarget.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(optionalTarget.weight,ex)):''} × ${optionalTarget.reps} reps?`
+                : 'At your current target — adjust reps or weight below if you want.'}</strong>
+              ${overloadIsOptional&&resolved.baselineLog?.rir===0?'<small>Last effort was near failure; only increase if comfortable.</small>':''}
             </div>
-            <button type="button" class="btn sm primary btn-apply-overload" data-action="apply-overload" data-index="${idx}" data-weight="${resolved.rec.weight}" data-reps="${resolved.rec.reps}">Use this</button>
-          </div>` : ''}
+            ${overloadChanges?`<button type="button" class="btn sm primary btn-apply-overload"
+              data-action="apply-overload" data-index="${idx}" data-weight="${optionalTarget.weight}" data-reps="${optionalTarget.reps}">Try this</button>`:''}
+          </div>
           <div class="form-grid compact-edit rr-session-numbers" data-edit-fields="${idx}">
             <div class="field stepper-field" style="margin:0;">
               <label style="font-size:10px; color:#aaa8a5; margin-bottom:6px; display:block; text-transform:uppercase; letter-spacing:0.8px; font-weight:800;">Weight (${ex.load==='bodyweight'?'BW':(perDb?(isSingle?'kg (single DB)':'kg (combined)'):'kg')})</label>
