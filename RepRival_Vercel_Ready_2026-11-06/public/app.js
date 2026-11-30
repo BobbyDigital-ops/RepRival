@@ -213,6 +213,12 @@
       profile().plans.pump=structuredClone(PLAN);
       profile().pumpRotation20261126=true;
     }
+    // Upgrade the authenticated owner's saved rotation without touching past sessions.
+    if(profile().role==='admin' && !profile().demo && !profile().pumpRotation20261130){
+      profile().previousPumpRotation20261130=structuredClone(profile().plans.pump||PLAN);
+      profile().plans.pump=structuredClone(PLAN);
+      profile().pumpRotation20261130=true;
+    }
     selectedPlan=profile().planId;
     SESSION_ORDER=Object.keys(profile().plans[selectedPlan]||PLAN);
     if(!SESSION_ORDER.includes(state.next))state.next=SESSION_ORDER[0];
