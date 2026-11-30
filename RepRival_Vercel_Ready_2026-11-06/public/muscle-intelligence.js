@@ -696,10 +696,10 @@
 
     // 2. Prolonged / Sustained inactivity (Blue tones reserved strictly for >= 21d and stimulus < 8%)
     if (muscleData.isDetraining === true && days >= 28) {
-      return { fill: '#31528c', alpha: 0.70 };
+      return { fill: '#346cb1', alpha: 0.76 };
     }
     if (muscleData.isDetraining === true && days >= 21) {
-      return { fill: '#4b6ba2', alpha: 0.55 };
+      return { fill: '#4e82c3', alpha: 0.62 };
     }
 
     // 3. Continuous stimulus intensity (0% to 100% stimulus)
