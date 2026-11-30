@@ -4212,3 +4212,40 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 
 /* Stimulus Bar Classes */
 .stimulus-fill-detraining { background: #31528c; }
+
+
+/* 2026-11-30: high-contrast, muted burgundy workout cards */
+body.rr-active-session .rr-session-set-card,
+.rr-session-compact .rr-session-set-card{
+  background:linear-gradient(148deg,#4b2e3b,#34262f 88%)!important;
+  border:1px solid #6b4552!important;
+  box-shadow:0 10px 26px rgba(20,9,14,.22)!important;
+  color:#faf4f5!important;
+}
+body.rr-active-session .rr-session-set-card .rr-session-exercise-name,
+.rr-session-compact .rr-session-set-card .rr-session-exercise-name{color:#fff6f7!important}
+body.rr-active-session .rr-session-set-card .rr-session-recommendation,
+.rr-session-compact .rr-session-set-card .rr-session-recommendation{
+  background:#583846!important;border:1px solid #865766!important;
+}
+.rr-current-pb{margin:3px 0 5px!important;color:#e8c8d2!important;font-size:11px!important;font-weight:650!important}
+.rr-add-round{border-color:#865667!important;color:#f8dbe3!important;margin-bottom:8px!important;min-height:40px!important}
+.rr-finisher-card{background:linear-gradient(145deg,#29282d,#211f24)!important;border-color:#563946!important;color:#f1eaf0!important}
+.rr-finisher-card .input{min-height:42px!important;color:#f5f2f3!important;background:#16171c!important;border:1px solid #66515e!important}
+.rr-finisher-exercise{padding:12px;background:#382934;border-radius:12px;border:1px solid #634452;display:grid;gap:8px}
+.rr-finisher-exercise .row .btn{min-height:34px!important}
+.rr-finisher-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rr-finisher-fields label{display:grid;gap:5px;font-size:12px}
+.rr-finisher-clock{font-weight:800;letter-spacing:2px;text-align:center;font-size:clamp(34px,8vw,56px);font-variant-numeric:tabular-nums;color:#ffe0e0;background:#4b2939;border-radius:14px;padding:12px}
+.rr-weekly-plan{padding:12px 14px;margin-top:12px;background:#2c282f;border:1px solid #614854;border-radius:13px;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:5px}
+.rr-weekly-plan span{font-size:10px;color:#dbc6cf;font-weight:750;letter-spacing:.08em}
+.rr-weekly-plan strong{font-size:24px;color:#fff1f4;font-variant-numeric:tabular-nums}
+.rr-weekly-plan small{grid-column:1/-1;font-size:10px;color:#c7b6bf;line-height:1.35}
+.rr-weekly-bar{height:8px;border-radius:9px;background:#18191e;overflow:hidden;grid-column:1/-1}
+.rr-weekly-bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#90445c,#d96561);transition:width .45s ease}
+.rr-week-overload{border-color:#995465}
+.rr-week-overload strong{color:#ffb5a2;text-shadow:0 0 12px rgba(225,95,80,.32)}
+.rr-week-coverage{display:block;font-size:9px;color:#ae9ba7;margin-left:6px;font-weight:600}
+.rr-excess-stimulus .rr-g-track i{box-shadow:0 0 8px rgba(226,71,78,.42)}
+@media(max-width:420px){.rr-finisher-fields{gap:8px}.rr-weekly-plan{padding:10px}}
+@media(prefers-reduced-motion:reduce){.rr-weekly-bar i{transition:none}.rr-excess-stimulus .rr-g-track i{box-shadow:none}}
