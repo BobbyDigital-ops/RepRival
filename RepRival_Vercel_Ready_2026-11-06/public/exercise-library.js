@@ -160,7 +160,7 @@
  add('db_romanian_deadlift','DB Romanian deadlift','Hamstrings',['dumbbells'],'combined',3,8,12);
  add('single_leg_db_rdl','Single-leg DB RDL','Hamstrings',['dumbbells'],'single',3,8,12,'','per leg');
  add('staggered_stance_rdl','B-stance DB Romanian deadlift','Hamstrings',['dumbbells'],'combined',3,8,12,'','per leg');
- add('db_deadlift','DB deadlift','Hamstrings',['dumbbells'],'combined',3,8,12);
+ add('db_deadlift','DB deadlift','Hamstrings',['dumbbells'],'combined',3,8,20);
  add('db_glute_bridge','DB glute bridge','Glutes',['dumbbells'],'single',3,10,15);
  add('bodyweight_glute_bridge','Glute bridge','Glutes',[],'bodyweight',3,12,20);
  add('hip_thrust_bench','DB hip thrust on bench','Glutes',['bench','dumbbells'],'single',3,8,15);
@@ -180,8 +180,8 @@
  add('leg_extension','Leg extension','Quads',['leg_machine'],'combined');
  add('leg_curl','Leg curl','Hamstrings',['leg_machine'],'combined');
  // CORE, CARRIES, MOVEMENT
- add('ab_rollout','Ab rollout','Core',['ab_wheel'],'bodyweight',2,6,12);
- add('kneeling_ab_rollout','Kneeling ab wheel rollout','Core',['ab_wheel'],'bodyweight',3,6,12);
+ add('ab_rollout','Ab rollout','Core',['ab_wheel'],'bodyweight',2,10,25);
+ add('kneeling_ab_rollout','Kneeling ab wheel rollout','Core',['ab_wheel'],'bodyweight',3,10,25);
  add('standing_ab_rollout','Standing ab wheel rollout','Core',['ab_wheel'],'bodyweight',2,3,8);
  add('plank','Forearm plank (seconds)','Core',[],'bodyweight',3,25,60,'Log duration in seconds');
  add('side_plank','Side plank (seconds per side)','Core',[],'bodyweight',3,20,45,'Log duration in seconds','per side');
