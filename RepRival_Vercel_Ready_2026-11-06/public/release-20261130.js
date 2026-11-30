@@ -93,7 +93,7 @@
   };
   // Finishers are only a bonus to planned strength work; no blocked exercise,
   // static holds, travelling carries or extra equipment is auto-selected.
-  const banned=/split_squat|carry|farmers|hollow|plank$|side_plank|turkish|bear_crawl|skater|dead_clean|goblet_march|drag|medicine_ball|doorway|walking_lunge|step_up|static|barbell|cable|machine|ring_|trx_/;
+  const banned=/split_squat|carry|farmers|hollow|plank$|side_plank|turkish|bear_crawl|skater|dead_clean|goblet_march|drag|medicine_ball|doorway|walking_lunge|step_up|static|barbell|cable|machine|ring_|trx_|pull_up|chin_up|pullup|hanging_|parallel_bar_dip|^(kb_clean)$/;
   const timedBanned=/single_arm_db_row|single_arm_kb_row|kb_bent_row|one.arm|incline|decline|chest_supported|seat|concentration|spider|preacher|single_leg|clean_press|kb_clean|db_snatch|renegade|hip_thrust|woodchop|reverse_lunge_curl/;
   const easyMovement=/swing|halo|curl|raise|shrug|twist|squat|jump|dead_bug|ab_rollout|mountain_climber|push_up|burpee|crunch|press|triceps|around_world|figure_eight|woodchop/;
   const benchAllowed=new Set(['flat_db_bench_press','flat_db_pec_fly','lying_db_triceps_extension','db_hip_thrust']);
@@ -134,14 +134,14 @@
       let options=pool.filter(e=>!selected.some(x=>x.id===e.id));
       const novel=options.filter(e=>!avoid.has(e.id));if(novel.length>=count-i)options=novel;
       const distinct=options.filter(e=>!patterns.has(category(e)));if(distinct.length>=count-i)options=distinct;
-      const target=i===0&&format==='sets'?focus:(i===1&&format==='sets'?Object.keys(coverage).sort((a,b)=>(coverage[a]||0)-(coverage[b]||0)):desired[theme]||desired.full);
+      const target=format==='sets'&&i%2===0?focus:(format==='sets'&&i%2===1?Object.keys(coverage).sort((a,b)=>(coverage[a]||0)-(coverage[b]||0)).slice(0,4):desired[theme]||desired.full);
       const scored=options.map(e=>{
         const m=normaliseMuscle(e.muscle);
-        const priority=target.includes(m)?32:0;
+        const priority=target.includes(m)?78:0;
         const deficit=Math.max(0,100-(coverage[m]||0))*.28;
         const recentPenalty=avoid.has(e.id)?-90:0;
         const repeated=used.includes(e.id)?-80:0;
-        const balanced=selected.some(x=>x.muscle===e.muscle)?-28:0;
+        const balanced=selected.some(x=>x.muscle===e.muscle)?-40:0;
         return {e,score:priority+deficit+recentPenalty+repeated+balanced+Math.random()*65};
       }).sort((a,b)=>b.score-a.score);
       // Choose from the highest viable scoring band, not a static ordered shortlist.
