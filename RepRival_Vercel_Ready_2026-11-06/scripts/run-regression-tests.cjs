@@ -84,11 +84,11 @@ try{
   for(const code of ['B','D']){
     const all=R.plan[code].pairs.flatMap(p=>p.exercises);
     assert('Woodchops and rollouts are both three sets in '+code+' '+JSON.stringify(all.filter(e=>/woodchop|rollout/.test(e.id)).map(e=>[e.id,e.sets])),
-      all.some(e=>e.id==='db_woodchop'&&e.sets===3)&&all.some(e=>e.id==='ab_rollout'&&e.sets===3));
+      all.some(e=>e.id==='db_woodchop'&&e.sets===3)&&all.some(e=>/rollout/.test(e.id)&&e.sets===3));
   }
   for(const code of ['A','C','E','F']){
     const all=R.plan[code].pairs.flatMap(p=>p.exercises);
-    assert('Rollouts remain two sets in '+code,all.filter(e=>e.id==='ab_rollout').every(e=>e.sets===2));
+    assert('Rollouts remain two sets in '+code,all.filter(e=>/rollout/.test(e.id)).every(e=>e.sets===2));
   }
   const owned=['kettlebell','dumbbells','bench','ab_wheel','row_station'];
   const full=R.candidates('sets',owned),emom=R.candidates('emom',owned),amrap=R.candidates('amrap',owned);
@@ -2243,18 +2243,18 @@ try {
     {
       id: 'recent-set',
       endedAt: thirtyDaysAgo,
-      logs: [{ exId: 'low_incline_db_press', weight: 30, reps: 10, rir: 2 }] // Strongest in 90 days
+      logs: [{ exId: 'flat_db_bench_press', weight: 30, reps: 6, rir: 2 }] // Strongest in 90 days
     }
   ];
   
   const originalHistory = RepRivalTest.getState().history;
   RepRivalTest.setHistory(testHistory);
-  const best90 = RepRivalTest.bestSetLast90Days('low_incline_db_press');
+  const best90 = RepRivalTest.bestSetLast90Days('flat_db_bench_press');
   assert('bestSetLast90Days finds the strongest set within 90-day window', best90 && best90.weight === 30);
 
   // 2. Test Recommendation Adherence (targetAchieved)
-  const ex = { id: 'low_incline_db_press', min: 8, max: 12, load: 'combined' };
-  const baseline = { weight: 30, reps: 10, rir: 2 };
+  const ex = { id: 'flat_db_bench_press', min: 5, max: 8, load: 'combined' };
+  const baseline = { weight: 30, reps: 6, rir: 2 };
   
   const tasks = RepRivalTest.buildTasks('A');
   const activeSession = {
@@ -2269,7 +2269,7 @@ try {
   
   // Mock form meeting recommendation (rec would be 11 reps at 30kg)
   const mockFormAchieved = {
-    get: (key) => key === 'weight-0' ? '30' : (key === 'reps-0' ? '11' : '2'),
+    get: (key) => key === 'weight-0' ? '30' : (key === 'reps-0' ? '7' : '2'),
     has: (key) => true
   };
   
@@ -2280,7 +2280,7 @@ try {
 
   // Mock form failing recommendation
   const mockFormFailed = {
-    get: (key) => key === 'weight-1' ? '30' : (key === 'reps-1' ? '10' : '2'),
+    get: (key) => key === 'weight-1' ? '30' : (key === 'reps-1' ? '6' : '2'),
     has: (key) => true
   };
   const currentActive = RepRivalTest.getState().active;
