@@ -2605,58 +2605,94 @@
   }
 
 
-  const finisherPools={
-    balance:['ab_rollout','dead_bug','reverse_crunch','db_romanian_deadlift','db_glute_bridge','db_calf_raise','standing_rear_fly','chest_supported_rear_fly','db_lateral_raise','hammer_curl','goblet_squat','db_bent_over_row','push_up'],
-    pump:['db_lateral_raise','hammer_curl','standing_db_curl','flat_db_pec_fly','bench_dip','standing_rear_fly','lying_db_triceps_extension','db_calf_raise','reverse_crunch','db_glute_bridge'],
-    conditioning:['db_thruster','kb_swing','kb_clean_press','db_floor_to_overhead','push_up','dead_bug','reverse_crunch','bodyweight_reverse_lunge','mountain_climbers']
-  };
-  function finisherCandidates(mode,excluded=[]){
-    const lib=window.REPRIVAL_EXERCISE_LIBRARY, a=state.active;
-    const used=new Set([...a.pairs.flatMap(p=>p.exercises.map(e=>canonicalExercise(e.id))),...excluded.map(canonicalExercise)]);
-    const metrics=heatData(7);
-    const lookup=m=>Array.isArray(metrics)?metrics.find(x=>x.name===m):metrics[m];
-    const current=m=>(a.logs||[]).filter(l=>l&&!l.skipped&&l.muscle===m).length;
-    return finisherPools[mode].map(id=>lib.byId[id]).filter(e=>e&&lib.compatible(e,profile().equipment)&&!used.has(canonicalExercise(e.id))).map(e=>{
-      const h=lookup(e.muscle)||{};
-      const readiness=Number(h.readinessScore??h.readiness??100);
-      const deficit=1-(Number(h.effectiveSets||0)+current(e.muscle))/Math.max(1,Number(h.targetSets||8));
-      return {e,score:(mode==='balance'?deficit*100:0)+(Number.isFinite(readiness)?readiness:100)*0.5-current(e.muscle)*10+Math.random()*18,ready:!Number.isFinite(readiness)||readiness>=45};
-    }).filter(x=>x.ready).sort((a,b)=>b.score-a.score).map(x=>x.e);
-  }
+  function finisherCandidates(format='sets',excluded=[]){
+ const a=state.active,R=window.RepRivalRelease20261130;
+ const used=[...(a.pairs||[]).flatMap(p=>p.exercises.map(e=>e.id)),...excluded];
+ const coverage=heatData(7);
+ const choices=R.candidates(format,profile().equipment||[]);
+ return choices.filter(e=>!used.includes(e.id)&&Number(coverage[e.muscle]?.readinessScore??75)>=35);
+}
+
+  function finisherEntry(e,format){
+ const last=[...(state.history||[])].reverse().flatMap(s=>s.logs||[]).find(l=>l.exId===e.id&&!l.skipped&&l.finisherFormat!== 'emom'&&l.finisherFormat!=='amrap');
+ const owned=profile().kettlebellInventory||[16];
+ let weight=last?Number(last.weight)||0:e.load==='bodyweight'?0:e.equipment?.includes('kettlebell')?Number(owned[0]||16):e.load==='optional'?0:e.load==='single'?5:10;
+ return {id:e.id,reps:window.RepRivalRelease20261130.repsFor(e,format),weight};
+}
+
   function generateFinisher(){
-    const a=state.active,f=a.finisherDraft;
-    const chosen=[];
-    for(let i=0;i<f.count*2;i++){
-      const options=finisherCandidates(f.mode,chosen);
-      const prev=i%2?window.REPRIVAL_EXERCISE_LIBRARY.byId[chosen[i-1]]:null;
-      const e=options.find(e=>!prev||e.muscle!==prev.muscle);
-      if(!e)break;
-      chosen.push(e.id);
-    }
-    f.ids=chosen;
-  }
+ const a=state.active,f=a?.finisherDraft;
+ if(!f)return;
+ const R=window.RepRivalRelease20261130,base=(a.pairs||[]).filter(p=>!p.id.startsWith('FIN'));
+ const focus=[...new Set(base.flatMap(p=>p.exercises).filter(e=>['Chest','Biceps','Triceps','Side delts','Rear delts'].includes(e.muscle)).map(e=>e.muscle))];
+ const heat=heatData(7);
+ const coverage=Object.fromEntries(Object.entries(heat).map(([k,v])=>[k,Number(v.coveragePct)||0]));
+ const use=base.flatMap(p=>p.exercises.map(e=>e.id));
+ const previous=[...(f.exercises||[]).map(e=>e.id),...(profile().finisherRecentIds||[])].slice(0,30);
+ const count=f.format==='sets'?f.count*2:3;
+ const selected=R.select({format:f.format,theme:f.theme,owned:profile().equipment||[],used:use,previous,focus,coverage,count});
+ // Manual choices remain available from all compatible exercises; suggestions rotate.
+ f.exercises=selected.map(e=>finisherEntry(e,f.format));
+ profile().finisherRecentIds=[...selected.map(e=>e.id),...(profile().finisherRecentIds||[])].slice(0,28);
+}
+
   function finisherView(){
-    const a=state.active;
-    if(a.isOneOff||a.planId!=='pump'||a.finisherAdded||a.taskIndex<buildTasks(a.session).length)return '';
-    if(!a.finisherDraft){a.finisherDraft={mode:'balance',count:1,rounds:2,ids:[]};generateFinisher();}
-    const f=a.finisherDraft,lib=window.REPRIVAL_EXERCISE_LIBRARY;
-    return `<section class="card section stack mt16"><h3>Optional finisher</h3><p class="subhead">Add extra work or save your workout below.</p>
-      <div class="field"><label>Mode</label><select id="finisherMode">${[['balance','Muscle balance'],['pump','Hypertrophy pump'],['conditioning','Conditioning']].map(([v,n])=>`<option value="${v}" ${f.mode===v?'selected':''}>${n}</option>`).join('')}</select></div>
-      <div class="field"><label>Supersets</label><select id="finisherCount"><option value="1" ${f.count===1?'selected':''}>1</option><option value="2" ${f.count===2?'selected':''}>2</option></select></div>
-      <div class="field"><label>Rounds</label><select id="finisherRounds"><option value="2" ${f.rounds===2?'selected':''}>2</option><option value="3" ${f.rounds===3?'selected':''}>3</option></select></div>
-      ${f.ids.map((id,i)=>`<div class="row"><span>${esc(lib.byId[id].name)}</span><button type="button" class="btn outline" data-action="finisher-swap" data-index="${i}">Swap</button></div>`).join('')}
-      ${f.ids.length!==f.count*2?'<p class="subhead">Not enough suitable recovered exercises. Try one superset or another mode.</p>':''}
-      ${btn('Shuffle suggestions','finisher-shuffle','outline full')}
-      ${f.ids.length===f.count*2?btn('Start finisher','finisher-start','primary full'):''}</section>`;
-  }
-  document.addEventListener('change',e=>{
-    const f=state.active?.finisherDraft;
-    if(!f||!['finisherMode','finisherCount','finisherRounds'].includes(e.target.id))return;
-    if(e.target.id==='finisherMode'){f.mode=e.target.value;generateFinisher();}
-    if(e.target.id==='finisherCount'){f.count=Number(e.target.value);generateFinisher();}
-    if(e.target.id==='finisherRounds')f.rounds=Number(e.target.value);
-    save();render();
-  });
+ const a=state.active;if(!a||a.isOneOff||a.planId!=='pump')return '';
+ if(a.timedFinisher){
+   const t=a.timedFinisher;
+   if(t.completed)return `<section class="card section mt16"><h3>Timed finisher logged</h3><p class="subhead">${esc(t.format.toUpperCase())} · ${t.completedRounds||0} rounds recorded. Save your workout below.</p></section>`;
+   const elapsed=Math.max(0,Math.floor((Date.now()-t.startedAt)/1000)),remaining=Math.max(0,t.duration*60-elapsed),clock=`${String(Math.floor(remaining/60)).padStart(2,'0')}:${String(remaining%60).padStart(2,'0')}`;
+   return `<section class="card section stack mt16 rr-finisher-card"><h3>${esc(t.format.toUpperCase())} · ${esc(t.theme)}</h3><p class="subhead">${t.format==='emom'?'Complete the three movements each minute; rest for the remaining seconds.':'Repeat the circuit at a controlled pace until time expires.'}</p><div class="rr-finisher-clock" id="finisherCountdown">${clock}</div>
+   ${t.exercises.map(entry=>{const e=window.REPRIVAL_EXERCISE_LIBRARY.byId[entry.id];return `<p>${esc(e?.name||entry.id)} · <strong>${entry.reps} reps</strong> ${entry.weight>0?'at '+entry.weight+' kg':''}</p>`}).join('')}
+   <label>Rounds you actually completed <input id="finisherCompletedRounds" type="number" min="0" max="30" value="${Number(t.completedRounds)||0}" class="input" inputmode="numeric"></label>
+   <p class="fineprint">Only completed rounds will be recorded. Stop at any time.</p>
+   <button type="button" class="btn primary full" data-action="finisher-log-timed">Finish & log completed rounds</button></section>`;
+ }
+ if(a.finisherAdded)return '';
+ if(a.taskIndex<buildTasks(a.session).length)return '';
+ if(!a.finisherDraft){a.finisherDraft={format:'sets',theme:'pump',count:1,rounds:2,duration:5,exercises:[]};generateFinisher();}
+ const f=a.finisherDraft,R=window.RepRivalRelease20261130,lib=window.REPRIVAL_EXERCISE_LIBRARY;
+ const expected=f.format==='sets'?f.count*2:3;
+ const select=(id,values)=>`<select id="${id}" class="input">${values.map(([value,label])=>`<option value="${value}" ${String(f[id.replace('finisher','').toLowerCase()])===String(value)?'selected':''}>${label}</option>`).join('')}</select>`;
+ const options=(id,items,selected)=>`<select id="${id}" class="input">${items.map(([v,label])=>`<option value="${v}" ${String(selected)===String(v)?'selected':''}>${label}</option>`).join('')}</select>`;
+ const pool=R.candidates(f.format,profile().equipment||[]).sort((a,b)=>a.name.localeCompare(b.name));
+ return `<section class="card section stack mt16 rr-finisher-card"><h3>Optional finisher</h3><p class="subhead">Choose a little extra strength work or a short timed challenge. Completely optional.</p>
+ <label>Format ${options('finisherFormat',[['sets','Additional sets'],['emom','EMOM · every minute'],['amrap','AMRAP · as many rounds']],f.format)}</label>
+ ${f.format==='sets'?`<label>Supersets ${options('finisherCount',[[1,'1 superset'],[2,'2 supersets']],f.count)}</label><label>Rounds ${options('finisherRounds',[[2,'2 rounds'],[3,'3 rounds']],f.rounds)}</label>`:`<label>Theme ${options('finisherTheme',[['pump','Muscle pump'],['full','Full body'],['core','Core'],['conditioning','Conditioning']],f.theme)}</label><label>Duration ${options('finisherDuration',[[5,'5 minutes'],[10,'10 minutes'],[15,'15 minutes']],f.duration)}</label>`}
+ ${f.exercises.map((entry,i)=>{const ex=lib.byId[entry.id],focus=i%2===0?'Extend workout focus':'Underworked muscle';
+ return `<div class="rr-finisher-exercise"><div class="row" style="justify-content:space-between"><strong>${f.format==='sets'?focus:`Movement ${i+1}`}</strong><button type="button" class="btn text" data-action="finisher-swap" data-index="${i}">Swap</button></div>
+ <select class="input" data-finisher-exercise="${i}">${pool.map(p=>`<option value="${esc(p.id)}" ${p.id===entry.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
+ <div class="rr-finisher-fields"><label>Reps<input class="input" type="number" min="1" max="99" inputmode="numeric" data-finisher-reps="${i}" value="${entry.reps}"></label>
+ <label>Weight (kg)<input class="input" type="number" min="0" max="300" step="0.5" inputmode="decimal" data-finisher-weight="${i}" value="${entry.weight}" ${ex?.load==='bodyweight'?'disabled':''}></label></div></div>`}).join('')}
+ ${f.exercises.length!==expected?'<p class="subhead">Not enough compatible exercises for this option.</p>':''}
+ ${f.format==='emom'?'<p class="fineprint">Short, quick movements and conservative reps leave recovery time each minute. One-arm rows are excluded from EMOM.</p>':''}
+ <button type="button" class="btn outline full" data-action="finisher-shuffle">⇄ Shuffle all movements</button>
+ ${f.exercises.length===expected?`<button type="button" class="btn primary full" data-action="finisher-start">${f.format==='sets'?'Start extra sets':`Start ${f.duration}-minute ${f.format.toUpperCase()}`}</button>`:''}</section>`;
+}
+
+  function handleFinisherChange(e){
+ const f=state.active?.finisherDraft;
+ if(!f||state.active?.finisherAdded)return;
+ const el=e.target;
+ if(el.id==='finisherFormat'){f.format=el.value;generateFinisher();}
+ else if(el.id==='finisherTheme'){f.theme=el.value;generateFinisher();}
+ else if(el.id==='finisherCount'){f.count=Math.max(1,Math.min(2,Number(el.value)||1));generateFinisher();}
+ else if(el.id==='finisherRounds'){f.rounds=Math.max(2,Math.min(3,Number(el.value)||2));}
+ else if(el.id==='finisherDuration'){f.duration=Math.max(5,Math.min(15,Number(el.value)||5));}
+ else if(el.dataset.finisherExercise!==undefined){
+   const i=Number(el.dataset.finisherExercise),ex=window.REPRIVAL_EXERCISE_LIBRARY.byId[el.value];
+   if(ex)f.exercises[i]=finisherEntry(ex,f.format);
+ }else if(el.dataset.finisherReps!==undefined){
+   const i=Number(el.dataset.finisherReps);
+   if(f.exercises[i])f.exercises[i].reps=Math.max(1,Math.min(99,Number(el.value)||1));
+ }else if(el.dataset.finisherWeight!==undefined){
+   const i=Number(el.dataset.finisherWeight);
+   if(f.exercises[i])f.exercises[i].weight=Math.max(0,Math.min(300,Number(el.value)||0));
+ }else return;
+ save();render();
+}
+  document.addEventListener('change',handleFinisherChange);
+  setInterval(()=>{const timer=document.querySelector('#finisherCountdown'),t=state.active?.timedFinisher;if(!timer||!t||t.completed)return;const left=Math.max(0,t.duration*60-Math.floor((Date.now()-t.startedAt)/1000));timer.textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');},1000);
   function feedbackView(){
     const a = state.active;
     if(!a) return workoutLanding();
@@ -5436,21 +5472,52 @@
     const el=e.target.closest('[data-action]');if(!el)return;
     const action=el.dataset.action;
     if(action.startsWith('finisher-')&&state.active?.finisherDraft){
-      const a=state.active,f=a.finisherDraft;
-      if(action==='finisher-shuffle'){generateFinisher();}
-      if(action==='finisher-swap'){
-        const i=Number(el.dataset.index),other=f.ids[i%2?i-1:i+1];
-        const lib=window.REPRIVAL_EXERCISE_LIBRARY;
-        const next=finisherCandidates(f.mode,f.ids).find(e=>e.muscle!==lib.byId[other]?.muscle);
-        if(next)f.ids[i]=next.id;else showToast('No suitable alternative');
-      }
-      if(action==='finisher-start'&&f.ids.length===f.count*2&&!a.finisherAdded){
-        const lib=window.REPRIVAL_EXERCISE_LIBRARY;
-        const oldLength=buildTasks(a.session).length;
-        for(let i=0;i<f.ids.length;i+=2)a.pairs.push({id:'FIN'+(i/2+1),restMin:60,restMax:90,exercises:f.ids.slice(i,i+2).map(id=>({...structuredClone(lib.byId[id]),sets:f.rounds}))});
-        a.finisherAdded=true;a.taskIndex=oldLength;a.stage='lift';a.restUntil=null;
-      }
-      save();render();return;
+      const a=state.active,f=a.finisherDraft,lib=window.REPRIVAL_EXERCISE_LIBRARY,R=window.RepRivalRelease20261130;
+ if(action==='finisher-shuffle'){generateFinisher();}
+ if(action==='finisher-swap'){
+   const i=Number(el.dataset.index),other=(f.exercises||[]).filter((x,j)=>j!==i).map(x=>x.id);
+   const pool=R.candidates(f.format,profile().equipment||[]).filter(e=>!other.includes(e.id)&&e.id!==f.exercises[i]?.id);
+   const prior=new Set(profile().finisherRecentIds||[]);
+   const novelty=pool.filter(e=>!prior.has(e.id));
+   const group=novelty.length?novelty:pool;
+   const picked=group[Math.floor(Math.random()*group.length)];
+   if(picked){f.exercises[i]=finisherEntry(picked,f.format);profile().finisherRecentIds=[picked.id,...(profile().finisherRecentIds||[])].slice(0,28);}
+   else showToast('No compatible alternative found.');
+ }
+ if(action==='finisher-start'&&!a.finisherAdded){
+   if(!f.exercises?.length)return;
+   if(f.format==='sets'){
+     const oldLength=buildTasks(a.session).length;
+     for(let i=0;i<f.exercises.length;i+=2){
+       a.pairs.push({id:'FIN'+(i/2+1),restMin:60,restMax:90,
+         exercises:f.exercises.slice(i,i+2).map(entry=>({...structuredClone(lib.byId[entry.id]),sets:f.rounds,min:entry.reps,max:entry.reps}))});
+     }
+     a.finisherAdded=true;a.taskIndex=oldLength;a.stage='lift';a.restUntil=null;
+     const tasks=buildTasks(a.session);
+     for(const task of tasks.filter(t=>t.index>=oldLength)){
+       const entry=f.exercises[(Number(task.pair.id.slice(3))-1)*2+task.ei];
+       a.drafts=a.drafts||{};a.drafts['weight-'+task.index]=entry.weight;a.drafts['reps-'+task.index]=entry.reps;
+     }
+   }else{
+     a.timedFinisher={format:f.format,theme:f.theme,duration:f.duration,exercises:structuredClone(f.exercises),startedAt:Date.now(),completedRounds:0,completed:false};
+     a.finisherAdded=true;
+   }
+ }
+ if(action==='finisher-log-timed'&&a.timedFinisher&&!a.timedFinisher.completed){
+   const t=a.timedFinisher,raw=document.querySelector('#finisherCompletedRounds')?.value||'0';
+   const rounds=Math.max(0,Math.min(t.format==='emom'?t.duration:30,Number.parseInt(raw,10)||0));
+   const when=new Date().toISOString();
+   for(let round=1;round<=rounds;round++){
+     for(const entry of t.exercises){
+       const ex=lib.byId[entry.id];if(!ex)continue;
+       a.logs.push({exId:ex.id,name:ex.name,muscle:ex.muscle,weight:entry.weight,reps:entry.reps,rir:3,load:ex.load,pair:'FIN-TIMED',round,loggedAt:when,isFinisher:true,finisherFormat:t.format});
+     }
+   }
+   t.completedRounds=rounds;t.completed=true;
+   showToast('Timed finisher recorded');
+ }
+ save();render();
+      return;
     }
 
     if (action === 'spotlight-metric') {
