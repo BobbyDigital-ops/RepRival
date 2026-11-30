@@ -718,7 +718,8 @@
     const recentEnough=lastWorkout&&Date.now()-lastWorkout<14*86400000;
     const neglect=recentEnough?top.filter(g=>g.keys.some(k=>data[k].ever)&&g.keys.every(k=>(!data[k].last||Date.now()-data[k].last>14*86400000))).sort((a,b)=>a.score-b.score)[0]:null;
     const totalSets=state.history.filter(s=>Date.now()-Date.parse(s.endedAt||s.startedAt||'')<period*86400000).reduce((n,s)=>n+(s.logs||[]).length,0);
-    const figures=`<div class="rr-figures"><div class="rr-body"><div class="rr-figure-wrap">${window.RepRivalBodyMap.figure('front',data)}</div><span>FRONT</span></div><div class="rr-body"><div class="rr-figure-wrap">${window.RepRivalBodyMap.figure('back',data)}</div><span>BACK</span></div></div>`;
+    const visual=heatmapVisualData(data);
+    const figures=`<div class="rr-figures"><div class="rr-body"><div class="rr-figure-wrap">${window.RepRivalBodyMap.figure('front',visual,graphiteAtlasPalette)}</div><span>FRONT</span></div><div class="rr-body"><div class="rr-figure-wrap">${window.RepRivalBodyMap.figure('back',visual,graphiteAtlasPalette)}</div><span>BACK</span></div></div>`;
 
     if(compact)return `<div class="rr-heat-compact">${figures}<div class="rr-heat-compact-side"><div class="rr-heat-compact-head"><div class="rr-heat-kicker">READINESS & STIMULUS</div><strong class="rr-heat-big">${active}<small> / 9</small></strong><span>groups ready</span></div><div class="rr-heat-compact-lines">${top.map(m=>heatBar(m)).join('')}</div></div></div><div class="rr-heat-legend"><span>DETRAINING (BLUE)</span><i></i><span>STIMULUS (RED)</span></div><p class="rr-heat-note">Readiness: Recovery estimate vs capacity. Stimulus: Productive hypertrophy exposure.</p>`;
 
@@ -1186,33 +1187,48 @@
   }
 
   // Stage 1: a dedicated Graphite Home visual; scores and original atlas remain intact.
-  const GRAPHITE_STIMULUS_STOPS=[[0,"#536777"],[20,"#657582"],[45,"#777680"],[70,"#a4767b"],[100,"#bc7479"]];
+  // Ten discrete bands (0-9, 10-19 ... 90-100), from cool blue to hot red.
+  // These are presentation colors; the calculated stimulus/readiness stay unchanged.
+  const GRAPHITE_HEAT_SHADES=[
+    '#4a78b8','#5e82ad','#75809f','#8b718a','#a85f79',
+    '#bf4c69','#d03e5c','#e03c54','#ed444f','#ff555a'
+  ];
   function graphiteHeatColour(score) {
-    const x=Math.min(100,Math.max(0,Number(score)||0));
-    let i=0;
-    while(i<GRAPHITE_STIMULUS_STOPS.length-2&&x>GRAPHITE_STIMULUS_STOPS[i+1][0])i++;
-    const [p1,h1]=GRAPHITE_STIMULUS_STOPS[i], [p2,h2]=GRAPHITE_STIMULUS_STOPS[i+1];
-    const a=[1,3,5].map(j=>parseInt(h1.slice(j,j+2),16)),b=[1,3,5].map(j=>parseInt(h2.slice(j,j+2),16));
-    const t=(x-p1)/(p2-p1||1);
-    return '#'+a.map((v,k)=>Math.round(v+(b[k]-v)*t).toString(16).padStart(2,'0')).join('');
+    const value=Math.min(100,Math.max(0,Number(score)||0));
+    return GRAPHITE_HEAT_SHADES[Math.min(9,Math.floor(value/10))];
   }
-  
   function graphiteAtlasPalette(metric,defaultColor) {
     if (!metric || defaultColor?.alpha===0) return defaultColor;
     const days=Number(metric.daysSince);
     const stimulus=Math.min(100,Math.max(0,Number(metric.stimulusScore)||0));
-    // Muted cool blue is an *appearance* for fading recent stimulus,
-    // not a claim of physiological detraining. The intelligence engine keeps
-    // its conservative 21-day, multi-session detraining definition.
-    if(Number.isFinite(days)&&metric.ever&&days>=7&&stimulus<35){
+    const hasVolume=Number.isFinite(Number(metric.visualCoveragePct));
+    const coverage=hasVolume?Math.max(0,Number(metric.visualCoveragePct)):0;
+    const visualHeat=hasVolume?Math.max(stimulus,Math.min(100,coverage)):stimulus;
+    // Blue still indicates fading exposure where there is no meaningful weekly work.
+    if(Number.isFinite(days)&&metric.ever&&days>=7&&stimulus<35&&coverage<35){
       if(metric.isDetraining&&days>=21){
         return {fill:days>=28?'#5f88ad':'#7296b5',alpha:days>=28?.65:.55};
       }
       return {fill:days>=14?'#7799b3':'#829caf',alpha:days>=14?.47:.36};
     }
-    return {fill:graphiteHeatColour(stimulus),alpha:Math.min(.74,Math.max(.10,.17+stimulus*.0055))};
+    // Above 100% set coverage receives stronger visual heat, never extra
+    // biological stimulus credit. Ember animation is applied by the SVG renderer.
+    const alpha=hasVolume?(coverage>100?.97:Math.min(.91,.24+visualHeat*.0067))
+      :Math.min(.74,Math.max(.10,.17+stimulus*.0055));
+    return {fill:graphiteHeatColour(visualHeat),alpha};
   }
-  
+  function heatmapVisualData(data, groups) {
+    const result={...data};
+    const cards=groups||window.RepRivalIntelligence?.calculateGroupMetrics?.(data)||[];
+    for(const g of cards){
+      const coverage=g.targetSets>0?Math.round(100*g.effectiveSets/g.targetSets):0;
+      for(const key of g.keys||[])if(data[key]){
+        result[key]={...data[key],visualCoveragePct:coverage};
+      }
+    }
+    return result;
+  }
+
   function graphiteMuscleIcon(name,color){
     const key=String(name).toLowerCase();
     // A consistent outline anatomical figure with the selected muscle group tinted.
@@ -1267,11 +1283,11 @@
     const sets=(Number.isInteger(eff)?String(eff):eff.toFixed(1).replace(/\.0$/,''))+'/'+target+' sets';
     const coverage=Math.round(eff/Math.max(1,target)*100);
     const status=esc(m.readinessState||'Insufficient data'),pct=r==null?'—':r+'%';
-    const color=graphiteHeatColour(s);
-    return `<div class="rr-g-muscle-row ${coverage>110?'rr-excess-stimulus':''}" aria-label="${esc(m.name)}: stimulus ${s} percent, weekly volume ${coverage} percent, readiness ${esc(pct)}, ${esc(sets)}">
+    const color=graphiteHeatColour(Math.max(s,Math.min(100,coverage)));
+    return `<div class="rr-g-muscle-row ${coverage>100?'rr-excess-stimulus':''}" aria-label="${esc(m.name)}: stimulus ${s} percent, weekly volume ${coverage} percent, readiness ${esc(pct)}, ${esc(sets)}">
       <div class="rr-g-muscle-identity"><div class="rr-g-muscle-title"><strong>${esc(m.name)}</strong><small>${esc(sets)}</small></div></div>
       <div class="rr-g-muscle-dose">
-        <div class="rr-g-metric-head"><span>STIMULUS</span><strong style="color:${color}">${s}%</strong><small class="rr-week-coverage">${coverage}% weekly sets</small></div>
+        <div class="rr-g-metric-head"><span>STIMULUS</span><strong style="color:${color}">${s}%</strong><small class="rr-week-coverage">${coverage>100?'<span class="rr-ember-badge" aria-label="Above weekly target">🔥 '+coverage+'% · EXTRA HEAT</span>':coverage+'% weekly sets'}</small></div>
         <div class="rr-g-track" role="progressbar" aria-label="${esc(m.name)} stimulus" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s}"><i style="width:${s}%;background:${color}"></i></div>
       </div>
       <div class="rr-g-muscle-ready"><span>READINESS</span><strong>${esc(pct)}</strong><small>${status}</small></div>
@@ -1283,8 +1299,9 @@
     const groups=window.RepRivalIntelligence?.calculateGroupMetrics?.(data)||[];
     const ready=groups.filter(m=>m.readinessState==='Ready'||m.readinessState==='Mostly ready').length;
     const weekly=weeklyPlanProgress();
-    const front=window.RepRivalBodyMap.figure('front',data,graphiteAtlasPalette);
-    const back=window.RepRivalBodyMap.figure('back',data,graphiteAtlasPalette);
+    const visual=heatmapVisualData(data,groups);
+    const front=window.RepRivalBodyMap.figure('front',visual,graphiteAtlasPalette);
+    const back=window.RepRivalBodyMap.figure('back',visual,graphiteAtlasPalette);
     return `<section class="rr-g-home-heat" aria-labelledby="rr-g-title">
       <div class="rr-g-head">
         <div class="rr-g-kicker">STIMULUS / RECOVERY / READINESS</div>
@@ -1304,8 +1321,8 @@
       <div class="rr-g-muscle-list">${groups.map(graphiteMuscleRow).join('')}</div>
       <div class="rr-g-legend" aria-label="Muscle heat colours">
         <div class="rr-g-gradient" aria-hidden="true"></div>
-        <div class="rr-g-legend-ends"><span>COOL · LOWER STIMULUS</span><span>WARM · HIGHER STIMULUS</span></div>
-        <p>Heat Zones reflect completed sets only, including finisher sets with fractional credit for assisting muscles; upcoming workouts are not counted. Blue shows fading stimulus in previously trained muscles. Never-trained muscles stay neutral. Readiness is separate.</p>
+        <div class="rr-g-legend-ends"><span>COOL · LOWER HEAT</span><span>RED · HIGHER HEAT</span></div>
+        <p>Ten color bands show your completed weekly training volume alongside recent stimulus. Above 100% weekly sets, muscles glow with extra heat; this does not mean your body has unlimited physiological stimulus. Blue indicates fading activity, and readiness is measured separately.</p>
       </div>
     </section>`;
   }
