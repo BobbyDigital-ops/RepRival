@@ -2459,6 +2459,7 @@
           </div>
         </section>`;
       }).join('')}<div class="up-next rr-session-up-next"><div><span class="eyebrow">UP NEXT</span><strong>${next.items.length?next.task.pair.id===pair.id?'Round '+next.task.round+' of '+next.task.rounds:next.items.map(t=>t.ex.name).join(' + '):'Finish workout'}</strong><span>${next.items.length?next.task.pair.id===pair.id?'Same exercises':'Prepare next movement(s)':'Review and save your session'}</span></div><div class="next-rest">${next.items.length?`Rest<strong>${Math.max(15, pair.restMin-15)}–${Math.max(15, pair.restMax-15)}s</strong>`:''}</div></div>
+      ${!a.isCircuit?'<button class="btn outline full rr-add-round" type="button" data-action="add-session-round" data-pair="'+group.task.pi+'">＋ Add another '+(isSolo?'set':'superset round')+'</button>':''}
       <button class="btn primary full round-log-button rr-session-submit" type="submit">${a.isCircuit?'Log & '+(group.task.ei===pair.exercises.length-1?'Rest':'Next exercise'):(activeGroupItems.some(t=>a.logs[t.index])?'Update':'Log & Start Rest')+' '+(isSolo?'set':'superset round')} →</button></form>
       ${workoutRoadmap(tasks, a.taskIndex, a.logs)}
       </div>`;
@@ -2747,6 +2748,7 @@
           </div>
         ` : ''}
 
+        ${!a.isOneOff&&!a.isCircuit?'<button type="button" class="btn outline full mt16" data-action="add-after-workout-round">＋ Enjoying it? Add another round of the final block</button>':''}
         ${finisherView()}
         <form id="feedbackForm" class="stack mt16 card section">
           <h3 style="margin-top:0; font-size:16px;">How did this workout feel?</h3>
@@ -5328,6 +5330,8 @@
             pair: t.pair.id,
             round: t.round,
             loggedAt: new Date().toISOString(),
+            isFinisher: String(t.pair.id).startsWith('FIN'),
+            finisherFormat: String(t.pair.id).startsWith('FIN')?'sets':undefined,
             // Capture specific recommendation followed
             recommendation: {
               weight: res.rec.weight,
@@ -5471,6 +5475,24 @@
     const muscle=e.target.closest('[data-muscle]');if(muscle){state.settings.selectedMuscle=muscle.dataset.muscle;page='muscle-detail';render();return;}
     const el=e.target.closest('[data-action]');if(!el)return;
     const action=el.dataset.action;
+    if(action==='add-session-round'&&state.active&&!state.active.isCircuit){
+      const a=state.active,pair=a.pairs[Number(el.dataset.pair)];
+      if(!pair){showToast('Could not find this block');return;}
+      if(pair.exercises.some(ex=>ex.sets>=12)){showToast('Maximum 12 sets per movement');return;}
+      pair.exercises.forEach(ex=>ex.sets++);
+      save();render();showToast('Extra round added to this workout');
+      return;
+    }
+    if(action==='add-after-workout-round'&&state.active){
+      const a=state.active,source=[...a.pairs].reverse().find(p=>!p.id.startsWith('FIN')&&!p.id.startsWith('BONUS'));
+      if(!source)return;
+      const n=buildTasks(a.session).length;
+      a.pairs.push({id:'BONUS'+(a.extraBlocks||0),restMin:60,restMax:90,
+        exercises:source.exercises.map(ex=>({...structuredClone(ex),sets:1}))});
+      a.extraBlocks=(a.extraBlocks||0)+1;
+      a.taskIndex=n;a.stage='lift';a.restUntil=null;
+      save();render();return;
+    }
     if(action.startsWith('finisher-')&&state.active?.finisherDraft){
       const a=state.active,f=a.finisherDraft,lib=window.REPRIVAL_EXERCISE_LIBRARY,R=window.RepRivalRelease20261130;
  if(action==='finisher-shuffle'){generateFinisher();}
