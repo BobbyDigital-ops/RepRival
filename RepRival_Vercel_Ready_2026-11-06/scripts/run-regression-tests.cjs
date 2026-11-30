@@ -2286,6 +2286,8 @@ try {
   };
   const currentActive = RepRivalTest.getState().active;
   currentActive.taskIndex = 1;
+  currentActive.stage = 'lift';
+  currentActive.restUntil = null;
   RepRivalTest.setActive(currentActive);
   RepRivalTest.resetSubmitLock();
   RepRivalTest.submitSet(mockFormFailed);
@@ -2293,7 +2295,7 @@ try {
   assert('targetAchieved is false when recommendation is not met '+JSON.stringify({active:RepRivalTest.getState().active?.stage,logs:RepRivalTest.getState().active?.logs.slice(0,2)}), failedLog?.targetAchieved === false);
 
   // 3. Test Metric Chart Logic (comparableSessions)
-  const movement = { id: 'low_incline_db_press' };
+  const movement = { id: 'flat_db_bench_press' };
   const sessions = RepRivalTest.comparableSessions(movement);
   assert('comparableSessions returns all metrics (volume, load, reps, performance)', 
     sessions.length > 0 && 
