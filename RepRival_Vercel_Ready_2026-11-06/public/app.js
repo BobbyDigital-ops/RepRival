@@ -219,6 +219,23 @@
       profile().plans.pump=structuredClone(PLAN);
       profile().pumpRotation20261130=true;
     }
+    // A targeted, once-only migration for existing accounts already on the
+    // November programme. Do not replace customised workouts or history.
+    if(profile().role==='admin'&&!profile().demo&&!profile().repTargets20261130v2){
+      const widenTargets=pairs=>{
+        for(const pair of pairs||[])for(const ex of pair.exercises||[]){
+          if(ex.id==='db_deadlift'&&Number(ex.min)===8&&Number(ex.max)===12)ex.max=20;
+          if(/^(ab_rollout|kneeling_ab_rollout)$/.test(ex.id)&&Number(ex.max)===12){
+            ex.min=10;ex.max=25;
+          }
+        }
+      };
+      for(const session of Object.values(profile().plans?.pump||{}))widenTargets(session?.pairs);
+      // Keep an in-progress workout intact except for non-destructive rep guidance.
+      if(state.active&&['A','B','C','D','E','F'].includes(state.active.session)&&
+          (!state.active.planId||state.active.planId==='pump'))widenTargets(state.active.pairs);
+      profile().repTargets20261130v2=true;
+    }
     selectedPlan=profile().planId;
     SESSION_ORDER=Object.keys(profile().plans[selectedPlan]||PLAN);
     if(!SESSION_ORDER.includes(state.next))state.next=SESSION_ORDER[0];
@@ -718,7 +735,8 @@
     const recentEnough=lastWorkout&&Date.now()-lastWorkout<14*86400000;
     const neglect=recentEnough?top.filter(g=>g.keys.some(k=>data[k].ever)&&g.keys.every(k=>(!data[k].last||Date.now()-data[k].last>14*86400000))).sort((a,b)=>a.score-b.score)[0]:null;
     const totalSets=state.history.filter(s=>Date.now()-Date.parse(s.endedAt||s.startedAt||'')<period*86400000).reduce((n,s)=>n+(s.logs||[]).length,0);
-    const figures=`<div class="rr-figures"><div class="rr-body"><div class="rr-figure-wrap">${window.RepRivalBodyMap.figure('front',data)}</div><span>FRONT</span></div><div class="rr-body"><div class="rr-figure-wrap">${window.RepRivalBodyMap.figure('back',data)}</div><span>BACK</span></div></div>`;
+    const visual=heatmapVisualData(data);
+    const figures=`<div class="rr-figures"><div class="rr-body"><div class="rr-figure-wrap">${window.RepRivalBodyMap.figure('front',visual,graphiteAtlasPalette)}</div><span>FRONT</span></div><div class="rr-body"><div class="rr-figure-wrap">${window.RepRivalBodyMap.figure('back',visual,graphiteAtlasPalette)}</div><span>BACK</span></div></div>`;
 
     if(compact)return `<div class="rr-heat-compact">${figures}<div class="rr-heat-compact-side"><div class="rr-heat-compact-head"><div class="rr-heat-kicker">READINESS & STIMULUS</div><strong class="rr-heat-big">${active}<small> / 9</small></strong><span>groups ready</span></div><div class="rr-heat-compact-lines">${top.map(m=>heatBar(m)).join('')}</div></div></div><div class="rr-heat-legend"><span>DETRAINING (BLUE)</span><i></i><span>STIMULUS (RED)</span></div><p class="rr-heat-note">Readiness: Recovery estimate vs capacity. Stimulus: Productive hypertrophy exposure.</p>`;
 
@@ -1186,33 +1204,48 @@
   }
 
   // Stage 1: a dedicated Graphite Home visual; scores and original atlas remain intact.
-  const GRAPHITE_STIMULUS_STOPS=[[0,"#536777"],[20,"#657582"],[45,"#777680"],[70,"#a4767b"],[100,"#bc7479"]];
+  // Ten discrete bands (0-9, 10-19 ... 90-100), from cool blue to hot red.
+  // These are presentation colors; the calculated stimulus/readiness stay unchanged.
+  const GRAPHITE_HEAT_SHADES=[
+    '#4a78b8','#5e82ad','#75809f','#8b718a','#a85f79',
+    '#bf4c69','#d03e5c','#e03c54','#ed444f','#ff555a'
+  ];
   function graphiteHeatColour(score) {
-    const x=Math.min(100,Math.max(0,Number(score)||0));
-    let i=0;
-    while(i<GRAPHITE_STIMULUS_STOPS.length-2&&x>GRAPHITE_STIMULUS_STOPS[i+1][0])i++;
-    const [p1,h1]=GRAPHITE_STIMULUS_STOPS[i], [p2,h2]=GRAPHITE_STIMULUS_STOPS[i+1];
-    const a=[1,3,5].map(j=>parseInt(h1.slice(j,j+2),16)),b=[1,3,5].map(j=>parseInt(h2.slice(j,j+2),16));
-    const t=(x-p1)/(p2-p1||1);
-    return '#'+a.map((v,k)=>Math.round(v+(b[k]-v)*t).toString(16).padStart(2,'0')).join('');
+    const value=Math.min(100,Math.max(0,Number(score)||0));
+    return GRAPHITE_HEAT_SHADES[Math.min(9,Math.floor(value/10))];
   }
-  
   function graphiteAtlasPalette(metric,defaultColor) {
     if (!metric || defaultColor?.alpha===0) return defaultColor;
     const days=Number(metric.daysSince);
     const stimulus=Math.min(100,Math.max(0,Number(metric.stimulusScore)||0));
-    // Muted cool blue is an *appearance* for fading recent stimulus,
-    // not a claim of physiological detraining. The intelligence engine keeps
-    // its conservative 21-day, multi-session detraining definition.
-    if(Number.isFinite(days)&&metric.ever&&days>=7&&stimulus<35){
+    const hasVolume=Number.isFinite(Number(metric.visualCoveragePct));
+    const coverage=hasVolume?Math.max(0,Number(metric.visualCoveragePct)):0;
+    const visualHeat=hasVolume?Math.max(stimulus,Math.min(100,coverage)):stimulus;
+    // Blue still indicates fading exposure where there is no meaningful weekly work.
+    if(Number.isFinite(days)&&metric.ever&&days>=7&&stimulus<35&&coverage<35){
       if(metric.isDetraining&&days>=21){
         return {fill:days>=28?'#5f88ad':'#7296b5',alpha:days>=28?.65:.55};
       }
       return {fill:days>=14?'#7799b3':'#829caf',alpha:days>=14?.47:.36};
     }
-    return {fill:graphiteHeatColour(stimulus),alpha:Math.min(.74,Math.max(.10,.17+stimulus*.0055))};
+    // Above 100% set coverage receives stronger visual heat, never extra
+    // biological stimulus credit. Ember animation is applied by the SVG renderer.
+    const alpha=hasVolume?(coverage>100?.97:Math.min(.91,.24+visualHeat*.0067))
+      :Math.min(.74,Math.max(.10,.17+stimulus*.0055));
+    return {fill:graphiteHeatColour(visualHeat),alpha};
   }
-  
+  function heatmapVisualData(data, groups) {
+    const result={...data};
+    const cards=groups||window.RepRivalIntelligence?.calculateGroupMetrics?.(data)||[];
+    for(const g of cards){
+      const coverage=g.targetSets>0?Math.round(100*g.effectiveSets/g.targetSets):0;
+      for(const key of g.keys||[])if(data[key]){
+        result[key]={...data[key],visualCoveragePct:coverage};
+      }
+    }
+    return result;
+  }
+
   function graphiteMuscleIcon(name,color){
     const key=String(name).toLowerCase();
     // A consistent outline anatomical figure with the selected muscle group tinted.
@@ -1267,11 +1300,11 @@
     const sets=(Number.isInteger(eff)?String(eff):eff.toFixed(1).replace(/\.0$/,''))+'/'+target+' sets';
     const coverage=Math.round(eff/Math.max(1,target)*100);
     const status=esc(m.readinessState||'Insufficient data'),pct=r==null?'—':r+'%';
-    const color=graphiteHeatColour(s);
-    return `<div class="rr-g-muscle-row ${coverage>110?'rr-excess-stimulus':''}" aria-label="${esc(m.name)}: stimulus ${s} percent, weekly volume ${coverage} percent, readiness ${esc(pct)}, ${esc(sets)}">
+    const color=graphiteHeatColour(Math.max(s,Math.min(100,coverage)));
+    return `<div class="rr-g-muscle-row ${coverage>100?'rr-excess-stimulus':''}" aria-label="${esc(m.name)}: stimulus ${s} percent, weekly volume ${coverage} percent, readiness ${esc(pct)}, ${esc(sets)}">
       <div class="rr-g-muscle-identity"><div class="rr-g-muscle-title"><strong>${esc(m.name)}</strong><small>${esc(sets)}</small></div></div>
       <div class="rr-g-muscle-dose">
-        <div class="rr-g-metric-head"><span>STIMULUS</span><strong style="color:${color}">${s}%</strong><small class="rr-week-coverage">${coverage}% weekly sets</small></div>
+        <div class="rr-g-metric-head"><span>STIMULUS</span><strong style="color:${color}">${s}%</strong><small class="rr-week-coverage">${coverage>100?'<span class="rr-ember-badge" aria-label="Above weekly target">🔥 '+coverage+'% · EXTRA HEAT</span>':coverage+'% weekly sets'}</small></div>
         <div class="rr-g-track" role="progressbar" aria-label="${esc(m.name)} stimulus" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s}"><i style="width:${s}%;background:${color}"></i></div>
       </div>
       <div class="rr-g-muscle-ready"><span>READINESS</span><strong>${esc(pct)}</strong><small>${status}</small></div>
@@ -1283,8 +1316,9 @@
     const groups=window.RepRivalIntelligence?.calculateGroupMetrics?.(data)||[];
     const ready=groups.filter(m=>m.readinessState==='Ready'||m.readinessState==='Mostly ready').length;
     const weekly=weeklyPlanProgress();
-    const front=window.RepRivalBodyMap.figure('front',data,graphiteAtlasPalette);
-    const back=window.RepRivalBodyMap.figure('back',data,graphiteAtlasPalette);
+    const visual=heatmapVisualData(data,groups);
+    const front=window.RepRivalBodyMap.figure('front',visual,graphiteAtlasPalette);
+    const back=window.RepRivalBodyMap.figure('back',visual,graphiteAtlasPalette);
     return `<section class="rr-g-home-heat" aria-labelledby="rr-g-title">
       <div class="rr-g-head">
         <div class="rr-g-kicker">STIMULUS / RECOVERY / READINESS</div>
@@ -1304,8 +1338,8 @@
       <div class="rr-g-muscle-list">${groups.map(graphiteMuscleRow).join('')}</div>
       <div class="rr-g-legend" aria-label="Muscle heat colours">
         <div class="rr-g-gradient" aria-hidden="true"></div>
-        <div class="rr-g-legend-ends"><span>COOL · LOWER STIMULUS</span><span>WARM · HIGHER STIMULUS</span></div>
-        <p>Heat Zones reflect completed sets only, including finisher sets with fractional credit for assisting muscles; upcoming workouts are not counted. Blue shows fading stimulus in previously trained muscles. Never-trained muscles stay neutral. Readiness is separate.</p>
+        <div class="rr-g-legend-ends"><span>COOL · LOWER HEAT</span><span>RED · HIGHER HEAT</span></div>
+        <p>Ten color bands show your completed weekly training volume alongside recent stimulus. Above 100% weekly sets, muscles glow with extra heat; this does not mean unlimited physiological stimulus. Blue shows fading stimulus in previously trained muscles. Readiness is separate.</p>
       </div>
     </section>`;
   }
@@ -2424,23 +2458,15 @@
             <div class="cue-stack">${movementCue(ex)}</div>
           </div>
 
-          <div class="mini-previous rr-session-previous">
-            <span style="color:#94a3b8;">${resolved.prevRoundLog ? 'Prev: ' + esc(scoreLabel(resolved.prevRoundLog)) : (resolved.histLog ? 'Benchmark: ' + esc(scoreLabel(resolved.histLog)) : 'First session')}</span>
-          </div>
-
-          <!-- Progressive Overload Recommendation -->
-          <div class="overload-badge rr-session-recommendation ${differsFromRec || resolved.hasOverload ? 'has-overload' : ''}">
-            <div style="font-size:11px; line-height:1.3; color:#cbd5e1;">
-              <span style="font-weight:800; color:#ff9f66; font-size:9px; letter-spacing:0.5px; display:block;">READY TO PROGRESS?</span>
-              <div>${differsFromRec||resolved.hasOverload?'Why not try':'Aim for'} <strong>${resolved.rec.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(resolved.rec.weight, ex)):''} × ${resolved.rec.reps} reps</strong></div>
+          <!-- Historical performance is already reflected in the default fields.
+               Keep the PB note above; only surface a recommendation if it differs. -->
+          ${differsFromRec ? `
+          <div class="overload-badge rr-session-recommendation has-overload" aria-label="Progression suggestion">
+            <div class="rr-recommendation-text"><span>PROGRESSION IDEA</span>
+              <strong>Why not try ${resolved.rec.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(resolved.rec.weight,ex)):''} × ${resolved.rec.reps} reps?</strong>
             </div>
-            ${differsFromRec ? `
-              <button type="button" class="btn sm primary btn-apply-overload" data-action="apply-overload" data-index="${idx}" data-weight="${resolved.rec.weight}" data-reps="${resolved.rec.reps}" style="min-height:30px; padding:4px 10px; font-size:11px; background:#d97241; font-weight:700;">
-                Apply ⚡
-              </button>
-            ` : ''}
-          </div>
-
+            <button type="button" class="btn sm primary btn-apply-overload" data-action="apply-overload" data-index="${idx}" data-weight="${resolved.rec.weight}" data-reps="${resolved.rec.reps}">Use this</button>
+          </div>` : ''}
           <div class="form-grid compact-edit rr-session-numbers" data-edit-fields="${idx}">
             <div class="field stepper-field" style="margin:0;">
               <label style="font-size:10px; color:#aaa8a5; margin-bottom:6px; display:block; text-transform:uppercase; letter-spacing:0.8px; font-weight:800;">Weight (${ex.load==='bodyweight'?'BW':(perDb?(isSingle?'kg (single DB)':'kg (combined)'):'kg')})</label>
@@ -2677,21 +2703,48 @@
  if(!a.finisherDraft){a.finisherDraft={format:'sets',theme:'pump',count:1,rounds:2,duration:5,exercises:[]};generateFinisher();}
  const f=a.finisherDraft,R=window.RepRivalRelease20261130,lib=window.REPRIVAL_EXERCISE_LIBRARY;
  const expected=f.format==='sets'?f.count*2:3;
- const select=(id,values)=>`<select id="${id}" class="input">${values.map(([value,label])=>`<option value="${value}" ${String(f[id.replace('finisher','').toLowerCase()])===String(value)?'selected':''}>${label}</option>`).join('')}</select>`;
  const options=(id,items,selected)=>`<select id="${id}" class="input">${items.map(([v,label])=>`<option value="${v}" ${String(selected)===String(v)?'selected':''}>${label}</option>`).join('')}</select>`;
  const pool=R.candidates(f.format,profile().equipment||[]).sort((a,b)=>a.name.localeCompare(b.name));
- return `<section class="card section stack mt16 rr-finisher-card"><h3>Optional finisher</h3><p class="subhead">Choose a little extra strength work or a short timed challenge. Completely optional.</p>
- <label>Format ${options('finisherFormat',[['sets','Additional sets'],['emom','EMOM · every minute'],['amrap','AMRAP · as many rounds']],f.format)}</label>
- ${f.format==='sets'?`<label>Supersets ${options('finisherCount',[[1,'1 superset'],[2,'2 supersets']],f.count)}</label><label>Rounds ${options('finisherRounds',[[2,'2 rounds'],[3,'3 rounds']],f.rounds)}</label>`:`<label>Theme ${options('finisherTheme',[['pump','Muscle pump'],['full','Full body'],['core','Core'],['conditioning','Conditioning']],f.theme)}</label><label>Duration ${options('finisherDuration',[[5,'5 minutes'],[10,'10 minutes'],[15,'15 minutes']],f.duration)}</label>`}
- ${f.exercises.map((entry,i)=>{const ex=lib.byId[entry.id],focus=i%2===0?'Extend workout focus':'Underworked muscle';
- return `<div class="rr-finisher-exercise"><div class="row" style="justify-content:space-between"><strong>${f.format==='sets'?focus:`Movement ${i+1}`}</strong><button type="button" class="btn text" data-action="finisher-swap" data-index="${i}">Swap</button></div>
- <select class="input" data-finisher-exercise="${i}">${pool.map(p=>`<option value="${esc(p.id)}" ${p.id===entry.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
- <div class="rr-finisher-fields"><label>Reps<input class="input" type="number" min="1" max="99" inputmode="numeric" data-finisher-reps="${i}" value="${entry.reps}"></label>
- <label>Weight (kg)<input class="input" type="number" min="0" max="300" step="0.5" inputmode="decimal" data-finisher-weight="${i}" value="${entry.weight}" ${ex?.load==='bodyweight'?'disabled':''}></label></div></div>`}).join('')}
- ${f.exercises.length!==expected?'<p class="subhead">Not enough compatible exercises for this option.</p>':''}
- ${f.format==='emom'?'<p class="fineprint">Short, quick movements and conservative reps leave recovery time each minute. One-arm rows are excluded from EMOM.</p>':''}
- <button type="button" class="btn outline full" data-action="finisher-shuffle">⇄ Shuffle all movements</button>
- ${f.exercises.length===expected?`<button type="button" class="btn primary full" data-action="finisher-start">${f.format==='sets'?'Start extra sets':`Start ${f.duration}-minute ${f.format.toUpperCase()}`}</button>`:''}</section>`;
+ return `<section class="card section mt16 rr-finisher-card" aria-labelledby="rr-finisher-heading">
+    <header class="rr-finisher-hero">
+      <div class="rr-finisher-kicker"><span class="rr-finisher-pulse" aria-hidden="true"></span> OPTIONAL BONUS</div>
+      <h3 id="rr-finisher-heading">One more round?</h3>
+      <p>Finish strong, or skip this and save your workout. It's completely optional.</p>
+    </header>
+    <div class="rr-finisher-setup">
+      <label class="rr-finisher-select-field"><span>FORMAT</span>${options('finisherFormat',[['sets','Additional sets'],['emom','EMOM · every minute'],['amrap','AMRAP · as many rounds']],f.format)}</label>
+      ${f.format==='sets'?`
+        <label class="rr-finisher-select-field"><span>SUPERSETS</span>${options('finisherCount',[[1,'1 superset'],[2,'2 supersets']],f.count)}</label>
+        <label class="rr-finisher-select-field"><span>ROUNDS</span>${options('finisherRounds',[[2,'2 rounds'],[3,'3 rounds']],f.rounds)}</label>`:`
+        <label class="rr-finisher-select-field"><span>FOCUS</span>${options('finisherTheme',[['pump','Muscle pump'],['full','Full body'],['core','Core'],['conditioning','Conditioning']],f.theme)}</label>
+        <label class="rr-finisher-select-field"><span>DURATION</span>${options('finisherDuration',[[5,'5 minutes'],[10,'10 minutes'],[15,'15 minutes']],f.duration)}</label>`}
+    </div>
+    <div class="rr-finisher-list-heading">
+      <div><span>YOUR FINISHER</span><h4>${f.exercises.length} movements</h4></div>
+      <button type="button" class="btn outline rr-finisher-shuffle-all" data-action="finisher-shuffle">↻ Shuffle all</button>
+    </div>
+    <div class="rr-finisher-movement-list">
+    ${f.exercises.map((entry,i)=>{
+      const ex=lib.byId[entry.id],focus=i%2===0?'Workout focus':'Balance the load';
+      const weightUnit=ex?.load==='combined'?'kg total':ex?.equipment?.includes('kettlebell')?'kg · KB':ex?.load==='single'?'kg · single':'kg';
+      return `<article class="rr-finisher-exercise">
+        <div class="rr-finisher-item-head"><div><span class="rr-finisher-item-num">${String(i+1).padStart(2,'0')}</span>
+        <span class="rr-finisher-item-focus">${f.format==='sets'?focus:'CIRCUIT MOVEMENT'}</span></div>
+        <button type="button" class="btn text rr-finisher-swap" data-action="finisher-swap" data-index="${i}">↻ Swap</button></div>
+        <label class="rr-finisher-movement-picker"><span>MOVEMENT</span><select class="input" data-finisher-exercise="${i}">${pool.map(p=>`<option value="${esc(p.id)}" ${p.id===entry.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+        <div class="rr-finisher-fields">
+          <label><span>REPS</span><input class="input" type="number" min="1" max="99" inputmode="numeric" data-finisher-reps="${i}" value="${entry.reps}"></label>
+          <label><span>WEIGHT · ${weightUnit}</span><input class="input" type="number" min="0" max="300" step="0.5" inputmode="decimal" data-finisher-weight="${i}" value="${entry.weight}" ${ex?.load==='bodyweight'?'disabled':''}></label>
+        </div>
+      </article>`;
+    }).join('')}
+    </div>
+    ${f.exercises.length!==expected?'<p class="rr-finisher-notice">Not enough compatible movements for this format.</p>':''}
+    ${f.format==='emom'?'<p class="rr-finisher-tip">EMOM uses quick movements and manageable reps, leaving a little recovery each minute.</p>':''}
+    ${f.exercises.length===expected?`<button type="button" class="btn primary full rr-finisher-start" data-action="finisher-start">${f.format==='sets'?'Start extra sets':`Start ${f.duration}-minute ${f.format.toUpperCase()}`}</button>`:''}
+    <p class="rr-finisher-footer">Optional extra work · your main workout is already complete</p>
+  </section>`;
+
 }
 
   function handleFinisherChange(e){

@@ -14,6 +14,7 @@ on:
       - fix/kettlebell-circuit-catalog
       - feature/quick-kb-mode
       - feature/workout-finishers-20261130
+      - feature/heatmap-ui-polish-20261130
   pull_request:
     branches:
       - migration/aistudio-to-vercel-2026-11-06

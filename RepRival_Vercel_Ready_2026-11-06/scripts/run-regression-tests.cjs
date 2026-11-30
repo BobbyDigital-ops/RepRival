@@ -73,8 +73,8 @@ console.log('================================================================\n'
 // -----------------------------------------------------------------------------
 
 const productionHtml=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-const prodLibrary=productionHtml.indexOf('src="/exercise-library.js"');
-const prodRelease=productionHtml.indexOf('src="/release-20261130.js?v=2"');
+const prodLibrary=productionHtml.indexOf('src="/exercise-library.js?v=2"');
+const prodRelease=productionHtml.indexOf('src="/release-20261130.js?v=3"');
 const prodApp=productionHtml.indexOf('src="/app.js');
 assert('Vite production entrypoint loads November release between library and application',
   prodLibrary>=0 && prodRelease>prodLibrary && prodApp>prodRelease);
@@ -1327,7 +1327,7 @@ try {
   assert('index.html includes muscle-intelligence.js script tag', htmlContent.includes('<script src="/muscle-intelligence.js"></script>'));
 
   const intelIdx = htmlContent.indexOf('src="/muscle-intelligence.js"');
-  const bodyMapIdx = htmlContent.indexOf('src="/body-map.js"');
+  const bodyMapIdx = htmlContent.indexOf('src="/body-map.js?v=2"');
   const adaptiveIdx = htmlContent.indexOf('src="/adaptive.js"');
   const appIdx = htmlContent.indexOf('src="/app.js');
 
@@ -2546,7 +2546,7 @@ try {
   assert('Stage 1 map rendering does not edit training history',t.getState().history.map(w=>w.id).join('|')===prev);
   const entry=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
   const css=fs.readFileSync(path.join(__dirname,'../public/graphite-stage1.css'),'utf8');
-  assert('Graphite CSS is separately versioned and linked',entry.includes('/graphite-stage1.css?v=5'));
+  assert('Graphite CSS is separately versioned and linked',entry.includes('/graphite-stage1.css?v=6'));
   assert('Original Element stylesheet remains available for rollback',entry.includes('id="rr-element-sheet"'));
   assert('Anatomical Heat Zones remain independently styled',css.includes('.rr-graphite-home .rr-g-home-heat')&&!css.includes('body.rr-element .card'));
   assert('Graphite CSS keeps figures side by side',css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));
@@ -2590,7 +2590,7 @@ try {
   assert('Responsive Home supports muscle rows and workout-first overview',
     css.includes('.rr-g-muscle-row')&&css.includes('.rr-g-home-overview')&&css.includes('@media(max-width:360px)'));
   const index=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-  assert('Second-pass assets cache-busted for mobile',index.includes('graphite-stage1.css?v=5')&&index.includes('app.js?v=kb-easy-mode1'));
+  assert('Second-pass assets cache-busted for mobile',index.includes('graphite-stage1.css?v=6')&&index.includes('app.js?v=heat-polish1'));
 } catch(err) {
   assert('Suite 50 Exception: '+err.message,false);
 }
@@ -2605,7 +2605,7 @@ try {
   const source=fs.readFileSync(path.join(__dirname,'../public/graphite-polish.css'),'utf8');
   const index=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
   assert('Graphite polish stylesheet loads after the base stylesheet',
-    index.indexOf('graphite-polish.css?v=3')>index.indexOf('graphite-stage1.css?v=5'));
+    index.indexOf('graphite-polish.css?v=3')>index.indexOf('graphite-stage1.css?v=6'));
   assert('Adaptive programme actions receive explicit mobile grid layout',
     source.includes('.rr-element-mode-actions') &&
     source.includes('grid-template-columns:minmax(0,1fr)'));
@@ -2678,7 +2678,7 @@ try {
   const css=fs.readFileSync(path.join(__dirname,'../public/graphite-session.css'),'utf8');
   const app=fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8');
   const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-  assert('Compact session stylesheet linked after base theme',html.indexOf('/graphite-session.css?v=1')>html.indexOf('/graphite-polish.css?v=2'));
+  assert('Compact session stylesheet linked after base theme',html.indexOf('/graphite-session.css?v=2')>html.indexOf('/graphite-polish.css?v=2'));
   assert('Session stylesheet scoped exclusively to active workouts',css.includes('body.rr-active-session') && css.includes('.rr-session-set-card'));
   assert('Compact logging keeps weight, reps, RIR and per-exercise identifiers',
     app.includes('name="weight-\u0024{idx}"') && app.includes('name="reps-\u0024{idx}"') &&
@@ -2722,7 +2722,7 @@ try {
   assert('Google popup resolves via genuine Firebase auth observer or times out visibly',cloud.includes('Promise.race([popup, authenticated, stalled])')&&cloud.includes('auth/popup-timeout'));
   assert('App closes auth overlay on a confirmed sign-in',source.includes("if(authDialog?.open)authDialog.close()"));
   assert('Cloud sync avoids simultaneous duplicate initial reads',source.includes('cloudSyncInFlight&&cloudSyncUserId===user.uid'));
-  assert('Phone app refreshes app JS and offline Graphite assets',index.includes('/app.js?v=kb-easy-mode1')&&sw.includes('graphite-polish.css')&&sw.includes('graphite-session.css'));
+  assert('Phone app refreshes app JS and offline Graphite assets',index.includes('/app.js?v=heat-polish1')&&sw.includes('graphite-polish.css')&&sw.includes('graphite-session.css'));
 } catch(err) {
   assert('Suite 54 Exception: '+err.message,false);
 }
@@ -3035,6 +3035,46 @@ try {
   css.includes('@media(max-width:480px)')&&html.includes('graphite-circuits.css?v=2')&&
   html.includes('adaptive-circuits.js?v=3'));
 } catch(err){assert('Suite 59 Exception: '+err.message,false);}
+
+
+// -----------------------------------------------------------------------------
+// SUITE 60: 2026-11-30 user feedback (workout range, 10-band heat and finisher)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 60: Heat anatomy + updated exercise UI ---');
+try {
+  const t=window.RepRivalTest,R=window.RepRivalRelease20261130;
+  const owned=['dumbbells','kettlebell','bench','ab_wheel','row_station'];
+  assert('DB deadlift uses 8-20 planned reps', ['C','F'].every(code=>R.plan[code].pairs.flatMap(p=>p.exercises).filter(e=>e.id==='db_deadlift').every(e=>e.min===8&&e.max===20)));
+  assert('All planned kneeling ab rollouts support 10-25 reps',Object.keys(R.plan).every(code=>R.plan[code].pairs.flatMap(p=>p.exercises).filter(e=>/rollout/.test(e.id)).every(e=>e.min===10&&e.max===25)));
+  const sets=R.candidates('sets',owned),amrap=R.candidates('amrap',owned),emom=R.candidates('emom',owned);
+  assert('Finisher excludes ineffective single 16kg KB crush press',!sets.some(e=>e.id==='kb_crush_press')&&!amrap.some(e=>e.id==='kb_crush_press'));
+  assert('Close-grip DB press is a finisher choice for additional sets and AMRAP',sets.some(e=>e.id==='db_close_grip_press')&&amrap.some(e=>e.id==='db_close_grip_press'));
+  assert('Close-grip DB bench press is withheld from fast EMOM',!emom.some(e=>e.id==='db_close_grip_press'));
+  const bands=Array.from({length:10},(_,i)=>t.graphiteHeatColour(i*10+5));
+  assert('Exactly ten distinct intensity bands are visible in the anatomy scale',new Set(bands).size===10);
+  assert('A given ten-percent interval holds the same red/blue shade',Array.from({length:10},(_,i)=>t.graphiteHeatColour(i*10)===t.graphiteHeatColour(Math.min(99,i*10+9))).every(Boolean));
+  const state=t.getState(),saved=structuredClone(state.history||[]);
+  const shoulderHistory=[{id:'shoulder-128-test',startedAt:new Date(Date.now()-5000).toISOString(),
+    logs:Array.from({length:26},(_,i)=>({exId:'db_lateral_raise',name:'DB lateral raise',muscle:'Side delts',weight:8,reps:12,rir:1,round:i+1}))}];
+  t.setHistory(shoulderHistory);
+  const home=t.graphiteHomeHeatmap();
+  assert('More than 100% shoulders adds visible ember markers and hot anatomy SVG overlays',
+    home.includes('rr160-ember-shimmer')&&home.includes('rr160-overheated')&&home.includes('rr-ember-badge')&&home.includes('🔥'));
+  assert('Above-target muscle heat stays visually distinct without increasing calculated stimulus above 100',
+    t.heatData(7)['Side delts'].stimulusScore<=100);
+  t.setHistory(saved);
+  const app=fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8');
+  const css=fs.readFileSync(path.join(__dirname,'../public/graphite-session.css'),'utf8');
+  assert('Workout omits redundant duplicated Benchmark line',!app.includes('Benchmark: ')&&!app.includes('rr-session-previous">'));
+  assert('Progression advice is now conditional and succinct',app.includes("differsFromRec ?")&&app.includes('Why not try'));
+  assert('Finisher screen retains manual search, shuffle, swap and editable reps/weight',[
+    'rr-finisher-list-heading','rr-finisher-movement-picker','data-action="finisher-shuffle"',
+    'data-action="finisher-swap"','data-finisher-exercise','data-finisher-reps','data-finisher-weight'
+  ].every(term=>app.includes(term)));
+  assert('Burgundy workout and finisher CSS includes layer details and mobile touch controls',
+    css.includes('.rr-session-set-card::before')&&css.includes('.rr-finisher-hero')&&
+    css.includes('.rr-finisher-exercise::before')&&css.includes('@media(max-width:380px)'));
+} catch(e){assert('Suite 60 Exception: '+e.message,false);}
 
 console.log('\n================================================================');
 console.log('                   REGRESSION TEST RESULTS SUMMARY');

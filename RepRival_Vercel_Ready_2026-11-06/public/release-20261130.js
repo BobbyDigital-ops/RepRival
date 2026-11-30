@@ -33,7 +33,8 @@
   const ex=(id,sets,min,max)=>{
     const source=lib.byId[id];
     if(!source)throw Error('Missing programme exercise '+id);
-    return {...source,sets,min:min??source.min??8,max:max??source.max??12};
+    const preferred=id==='db_deadlift'?[8,20]:id==='ab_rollout'?[10,25]:null;
+    return {...source,sets,min:min??preferred?.[0]??source.min??8,max:max??preferred?.[1]??source.max??12};
   };
   const pair=(id,restMin,restMax,...members)=>({id,restMin,restMax,exercises:members.map(x=>ex(...x))});
   const make=(name,week,entries)=>({
@@ -93,10 +94,10 @@
   };
   // Finishers are only a bonus to planned strength work; no blocked exercise,
   // static holds, travelling carries or extra equipment is auto-selected.
-  const banned=/split_squat|carry|farmers|hollow|plank$|side_plank|turkish|bear_crawl|skater|dead_clean|goblet_march|drag|medicine_ball|doorway|walking_lunge|step_up|static|barbell|cable|machine|ring_|trx_|pull_up|chin_up|pullup|hanging_|parallel_bar_dip|^(kb_clean)$/;
-  const timedBanned=/single_arm_db_row|single_arm_kb_row|kb_bent_row|one.arm|incline|decline|chest_supported|seat|concentration|spider|preacher|single_leg|clean_press|kb_clean|db_snatch|renegade|hip_thrust|woodchop|reverse_lunge_curl/;
+  const banned=/kb_crush_press|split_squat|carry|farmers|hollow|plank$|side_plank|turkish|bear_crawl|skater|dead_clean|goblet_march|drag|medicine_ball|doorway|walking_lunge|step_up|static|barbell|cable|machine|ring_|trx_|pull_up|chin_up|pullup|hanging_|parallel_bar_dip|^(kb_clean)$/;
+  const timedBanned=/db_close_grip_press|single_arm_db_row|single_arm_kb_row|kb_bent_row|one.arm|incline|decline|chest_supported|seat|concentration|spider|preacher|single_leg|clean_press|kb_clean|db_snatch|renegade|hip_thrust|woodchop|reverse_lunge_curl/;
   const easyMovement=/swing|halo|curl|raise|shrug|twist|squat|jump|dead_bug|ab_rollout|mountain_climber|push_up|burpee|crunch|press|triceps|around_world|figure_eight|woodchop/;
-  const benchAllowed=new Set(['flat_db_bench_press','flat_db_pec_fly','lying_db_triceps_extension','db_hip_thrust']);
+  const benchAllowed=new Set(['flat_db_bench_press','flat_db_pec_fly','db_close_grip_press','lying_db_triceps_extension','db_hip_thrust']);
   const desired={
     pump:['Chest','Biceps','Triceps','Side delts','Rear delts'],
     full:['Quads','Back','Hamstrings','Glutes','Chest','Core'],
