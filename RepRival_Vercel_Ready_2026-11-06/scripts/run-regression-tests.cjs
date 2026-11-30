@@ -40,6 +40,7 @@ if (typeof global.FormData === 'undefined') {
 // Load RepRival core modules in dependency order
 require('../public/program.js');
 require('../public/exercise-library.js');
+require('../public/release-20261130.js');
 require('../public/plan-library.js');
 require('../public/leagues.js');
 require('../public/muscle-intelligence.js');
@@ -70,6 +71,37 @@ console.log('       REPRIVAL PERMANENT REGRESSION TESTING SUITE');
 console.log('================================================================\n');
 
 // -----------------------------------------------------------------------------
+
+ // November rotation and finishers regression: future plan, historical workouts and shuffle.
+try{
+  const R=window.RepRivalRelease20261130,T=window.RepRivalTest;
+  const ids=Object.keys(R.plan);
+  assert('2026 rotation alternates six sessions',ids.join(',')==='A,B,C,D,E,F');
+  const sets=ids.map(id=>T.buildTasks(id,R.plan[id].pairs).length);
+  assert('Six workouts have documented target volume',JSON.stringify(sets)===JSON.stringify([23,25,25,27,24,23]));
+  const a=R.plan.A.pairs.find(p=>p.exercises.some(e=>e.id==='kb_swing'));
+  assert('Workout A pairs kettlebell swings with calf raises',a&&a.exercises.some(e=>e.id==='db_calf_raise'));
+  for(const code of ['B','D']){
+    const all=R.plan[code].pairs.flatMap(p=>p.exercises);
+    assert('Woodchops and rollouts are both three sets in '+code,
+      all.some(e=>e.id==='db_woodchop'&&e.sets===3)&&all.some(e=>e.id==='ab_rollout'&&e.sets===3));
+  }
+  for(const code of ['A','C','E','F']){
+    const all=R.plan[code].pairs.flatMap(p=>p.exercises);
+    assert('Rollouts remain two sets in '+code,all.filter(e=>e.id==='ab_rollout').every(e=>e.sets===2));
+  }
+  const owned=['kettlebell','dumbbells','bench','ab_wheel','row_station'];
+  const full=R.candidates('sets',owned),emom=R.candidates('emom',owned),amrap=R.candidates('amrap',owned);
+  assert('Full finisher picker has broad equipment-aware library',full.length>50);
+  assert('EMOM keeps quick exercises, omitting single-arm rows',!emom.some(e=>e.id==='kb_bent_row'||e.id==='single_arm_db_row'));
+  assert('AMRAP permits single-arm kettlebell rows',amrap.some(e=>e.id==='kb_bent_row'));
+  assert('Woodchoppers and Russian twists are selectable',full.some(e=>e.id==='db_woodchop')&&amrap.some(e=>e.id==='kb_russian_twist'));
+  assert('Finishers exclude forbidden exercises',!full.some(e=>/bear_crawl|hollow|skater|plank_db_drag|kb_dead_clean|goblet_march/.test(e.id)));
+  assert('EMOM reps are exercise-specific',R.repsFor({id:'burpee'},'emom')!==R.repsFor({id:'kb_swing'},'emom'));
+  const selections=Array.from({length:12},()=>R.select({format:'emom',theme:'full',owned,used:[],previous:[],focus:[],coverage:{},count:3}).map(e=>e.id).join('|'));
+  assert('Shuffle explores genuinely different combinations',new Set(selections).size>=5);
+}catch(e){assert('2026 release regression: '+e.message,false);}
+
 // SUITE 1: Google Sign-in & Profile/Session Restoration
 // -----------------------------------------------------------------------------
 console.log('--- SUITE 1: Google Sign-In & Profile Restoration ---');
@@ -104,7 +136,7 @@ console.log('\n--- SUITE 3: Existing Workout History Preservation ---');
 try {
   const startedAt22Oct = '2026-10-22T08:00:00.000Z';
   const tasksC = RepRivalTest.buildTasks('C');
-  assert('Workout C has planned tasks (21 sets)', tasksC.length === 21);
+  assert('Workout C has revised 25-set rotation', tasksC.length === 25);
 
   const fixture22Oct = {
     id: 'workout-20261022-c',
@@ -112,7 +144,7 @@ try {
     sessionName: 'Full Body C',
     startedAt: startedAt22Oct,
     endedAt: '2026-10-22T08:45:00.000Z',
-    logs: tasksC.map((t, i) => ({
+    logs: tasksC.slice(0,21).map((t, i) => ({
       exId: t.ex.id,
       name: t.ex.name,
       muscle: t.ex.muscle,
@@ -2075,7 +2107,7 @@ try {
   const planA = RepRivalTest.getProfile().plans.pump.A;
   const tasksA = RepRivalTest.buildTasks('A', planA.pairs);
   const totalSetsA = tasksA.length;
-  assert('Workout A has planned sets (18 in pump plan)', totalSetsA === 18);
+  assert('Workout A has revised 23 planned sets', totalSetsA === 23);
 
   const activeSessionA = {
     session: 'A',
@@ -2489,7 +2521,7 @@ try {
   const html=t.graphiteHomeHeatmap();
   assert('Stage 1 Home exposes semantic heatmap heading',html.includes('Muscle Heat Zones')&&html.includes('rr-g-title'));
   assert('Stage 1 Home renders front and back anatomy',html.includes('front anatomical')&&html.includes('back anatomical'));
-  assert('Stage 1 Home renders all 9 real muscle groups',(html.match(/class="rr-g-muscle-row"/g)||[]).length===9);
+  assert('Stage 1 Home renders all 9 real muscle groups',(html.match(/class="rr-g-muscle-row(?: |")/g)||[]).length===9);
   assert('Stage 1 shows stimulus and readiness independently',html.includes('STIMULUS')&&html.includes('READINESS')&&html.includes('Readiness is separate'));
   assert('Stage 1 does not add yellow to heatmap visuals',!html.toLowerCase().includes('yellow')&&!html.includes('#ffd'));
   assert('Stage 1 map keeps muscle vector interactivity',html.includes('rr160-muscle-zone')&&html.includes('data-muscle='));
