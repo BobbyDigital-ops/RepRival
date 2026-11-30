@@ -427,3 +427,17 @@ body.rr-active-session .rr-session-numbers .btn-step{flex:0 0 44px!important;wid
 .rest-edit-modal-content [data-modal-weight-convention]{grid-column:2!important;overflow-wrap:anywhere!important}
 .rest-edit-modal-content #restEditForm>div:last-child>button{flex:1 1 0!important;min-width:0!important;width:auto!important;padding-inline:6px!important}
 .rest-edit-modal-content #restEditForm strong{min-width:0!important;overflow-wrap:anywhere!important}
+
+
+/* Muted burgundy movement panels - final Graphite override, 2026-11-30. */
+body.rr-active-session .compact-workout .rr-session-set-card{
+  background:linear-gradient(148deg,#4a2f3b 0%,#342730 85%)!important;
+  border:1px solid #714959!important;
+  box-shadow:inset 0 1px 0 #ffffff12,0 9px 20px #15080c66!important;
+}
+body.rr-active-session .rr-session-recommendation{
+  background:linear-gradient(115deg,#5a3b49,#44303b)!important;
+  border:1px solid #815463!important;
+}
+body.rr-active-session .rr-session-set-card .rr-current-pb{color:#efcbd6!important}
+body.rr-active-session .rr-session-set-card .eyebrow{color:#eeb2c0!important}

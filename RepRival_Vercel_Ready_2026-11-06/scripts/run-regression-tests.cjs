@@ -40,6 +40,7 @@ if (typeof global.FormData === 'undefined') {
 // Load RepRival core modules in dependency order
 require('../public/program.js');
 require('../public/exercise-library.js');
+require('../public/release-20261130.js');
 require('../public/plan-library.js');
 require('../public/leagues.js');
 require('../public/muscle-intelligence.js');
@@ -70,6 +71,37 @@ console.log('       REPRIVAL PERMANENT REGRESSION TESTING SUITE');
 console.log('================================================================\n');
 
 // -----------------------------------------------------------------------------
+
+ // November rotation and finishers regression: future plan, historical workouts and shuffle.
+try{
+  const R=window.RepRivalRelease20261130,T=window.RepRivalTest;
+  const ids=Object.keys(R.plan);
+  assert('2026 rotation alternates six sessions',ids.join(',')==='A,B,C,D,E,F');
+  const sets=ids.map(id=>T.buildTasks(id,R.plan[id].pairs).length);
+  assert('Six workouts have documented target volume',JSON.stringify(sets)===JSON.stringify([23,25,25,27,24,23]));
+  const a=R.plan.A.pairs.find(p=>p.exercises.some(e=>e.id==='kb_swing'));
+  assert('Workout A pairs kettlebell swings with calf raises',a&&a.exercises.some(e=>e.id==='db_calf_raise'));
+  for(const code of ['B','D']){
+    const all=R.plan[code].pairs.flatMap(p=>p.exercises);
+    assert('Woodchops and rollouts are both three sets in '+code+' '+JSON.stringify(all.filter(e=>/woodchop|rollout/.test(e.id)).map(e=>[e.id,e.sets])),
+      all.some(e=>e.id==='db_woodchop'&&e.sets===3)&&all.some(e=>/rollout/.test(e.id)&&e.sets===3));
+  }
+  for(const code of ['A','C','E','F']){
+    const all=R.plan[code].pairs.flatMap(p=>p.exercises);
+    assert('Rollouts remain two sets in '+code,all.filter(e=>/rollout/.test(e.id)).every(e=>e.sets===2));
+  }
+  const owned=['kettlebell','dumbbells','bench','ab_wheel','row_station'];
+  const full=R.candidates('sets',owned),emom=R.candidates('emom',owned),amrap=R.candidates('amrap',owned);
+  assert('Full finisher picker has broad equipment-aware library',full.length>50);
+  assert('EMOM keeps quick exercises, omitting single-arm rows',!emom.some(e=>e.id==='kb_bent_row'||e.id==='single_arm_db_row'));
+  assert('AMRAP permits single-arm kettlebell rows',amrap.some(e=>e.id==='kb_bent_row'));
+  assert('Woodchoppers and Russian twists are selectable',full.some(e=>e.id==='db_woodchop')&&amrap.some(e=>e.id==='kb_russian_twist'));
+  assert('Finishers exclude forbidden exercises',!full.some(e=>/bear_crawl|hollow|skater|plank_db_drag|kb_dead_clean|goblet_march/.test(e.id)));
+  assert('EMOM reps are exercise-specific',R.repsFor({id:'burpee'},'emom')!==R.repsFor({id:'kb_swing'},'emom'));
+  const selections=Array.from({length:12},()=>R.select({format:'emom',theme:'full',owned,used:[],previous:[],focus:[],coverage:{},count:3}).map(e=>e.id).join('|'));
+  assert('Shuffle explores genuinely different combinations',new Set(selections).size>=5);
+}catch(e){assert('2026 release regression: '+e.message,false);}
+
 // SUITE 1: Google Sign-in & Profile/Session Restoration
 // -----------------------------------------------------------------------------
 console.log('--- SUITE 1: Google Sign-In & Profile Restoration ---');
@@ -104,7 +136,7 @@ console.log('\n--- SUITE 3: Existing Workout History Preservation ---');
 try {
   const startedAt22Oct = '2026-10-22T08:00:00.000Z';
   const tasksC = RepRivalTest.buildTasks('C');
-  assert('Workout C has planned tasks (21 sets)', tasksC.length === 21);
+  assert('Workout C has revised 25-set rotation', tasksC.length === 25);
 
   const fixture22Oct = {
     id: 'workout-20261022-c',
@@ -112,7 +144,7 @@ try {
     sessionName: 'Full Body C',
     startedAt: startedAt22Oct,
     endedAt: '2026-10-22T08:45:00.000Z',
-    logs: tasksC.map((t, i) => ({
+    logs: tasksC.slice(0,21).map((t, i) => ({
       exId: t.ex.id,
       name: t.ex.name,
       muscle: t.ex.muscle,
@@ -215,7 +247,7 @@ try {
   // Reserve exists (RIR 2)
   const prevLogRIR2 = { exId: 'low_incline_db_press', weight: 22.5, reps: 8, rir: 2, load: 'combined' };
   const recRepInc = RepRivalTest.recommend(ex, prevLogRIR2, []);
-  assert('Recommendation with RIR >= 2 targets +1 rep (8 -> 9 reps)', recRepInc.reps === 9 && recRepInc.weight === 22.5);
+  assert('Recommendation with RIR >= 2 targets +1 rep (8 -> 9 reps) '+JSON.stringify(recRepInc), recRepInc.reps === 9 && recRepInc.weight === 22.5);
 
   // All sets hit top of rep range (12 reps)
   const all12Logs = [
@@ -1030,7 +1062,7 @@ try {
   ];
   const mDetrained = intel.calculateMuscleMetrics({ history: detrainedHist, now });
   const colorDetrained = intel.fillFor(mDetrained.Chest);
-  assert('Prolonged absence (> 21d) produces blue tone (#31528c)', colorDetrained.fill === '#31528c');
+  assert('Prolonged absence (> 21d) produces blue tone (#346cb1)', colorDetrained.fill === '#346cb1');
 
   // Never trained muscle produces neutral transparent tone (#18191d, alpha 0)
   const colorUntrained = intel.fillFor(mDetrained.Calves);
@@ -1152,7 +1184,7 @@ try {
 
   const colorPast = intel.fillFor(mCalvesPast.Calves);
   const colorNone = intel.fillFor(mCalvesNone.Calves);
-  assert('A single old calf session is insufficient to claim detraining risk', mCalvesPast.Calves.isDetraining === false && colorPast.fill !== '#4b6ba2');
+  assert('A single old calf session is insufficient to claim detraining risk', mCalvesPast.Calves.isDetraining === false && colorPast.fill !== '#4e82c3');
   assert('Never-trained muscle shows neutral transparent overlay (alpha 0)', colorNone.alpha === 0);
 
   // Test 3: One easy set does not produce maximum bright red heat
@@ -1488,7 +1520,7 @@ try {
   const detrainedCalves = intel.fillFor({ stimulusScore: 0, ever: true, daysSince: 21, isDetraining: true });
 
   assert('Never-trained muscle remains neutral transparent (alpha 0)', untrainedCalves.alpha === 0 && untrainedCalves.fill === '#18191d');
-  assert('Detrained muscle (21d inactive) displays blue detraining shade (#4b6ba2)', detrainedCalves.fill === '#4b6ba2');
+  assert('Detrained muscle (21d inactive) displays blue detraining shade (#4e82c3)', detrainedCalves.fill === '#4e82c3');
 } catch (err) {
   assert(`Suite 36 Exception: ${err.message}`, false);
 }
@@ -1575,7 +1607,7 @@ try {
   assert('Hamstrings from 8 days ago retains stimulus via rolling decay (> 10%)', m8d.Hamstrings.stimulusScore >= 10);
   assert('Hamstrings from 8 days ago is fully recovered in readiness (100% Ready)', m8d.Hamstrings.readinessScore >= 90 && m8d.Hamstrings.readinessState === 'Ready');
   assert('Hamstrings from 8 days ago is NOT greyed out (#2a2c32)', col8d.fill !== '#2a2c32');
-  assert('Hamstrings from 8 days ago is NOT blue detrained (#4b6ba2)', col8d.fill !== '#4b6ba2' && col8d.fill !== '#31528c');
+  assert('Hamstrings from 8 days ago is NOT blue detrained (#4e82c3)', col8d.fill !== '#4e82c3' && col8d.fill !== '#346cb1');
 
   // Test 5: Detraining blue threshold (strictly >= 21-28 days without work AND stimulus < 8%)
   const detrained21dHist = [
@@ -1584,7 +1616,7 @@ try {
   ];
   const mDetrained21d = intel.calculateMuscleMetrics({ history: detrained21dHist, now });
   const col21d = intel.fillFor(mDetrained21d.Chest);
-  assert('Detraining blue triggers at 21d with low stimulus (#4b6ba2)', col21d.fill === '#4b6ba2');
+  assert('Detraining blue triggers at 21d with low stimulus (#4e82c3)', col21d.fill === '#4e82c3');
 
   const detrained28dHist = [
     { startedAt: new Date(now - 50 * 86400000).toISOString(), logs: Array(3).fill(null).map(() => ({ exId: 'chest_press', muscle: 'Chest', reps: 10, rir: 2 })) },
@@ -1592,13 +1624,13 @@ try {
   ];
   const mDetrained28d = intel.calculateMuscleMetrics({ history: detrained28dHist, now });
   const col28d = intel.fillFor(mDetrained28d.Chest);
-  assert('Prolonged detraining blue triggers at > 28d (#31528c)', col28d.fill === '#31528c');
+  assert('Prolonged detraining blue triggers at > 28d (#346cb1)', col28d.fill === '#346cb1');
 
   // Test 6: Low stimulus (11% Quads, 18% Glutes) displays true warm/subdued color, NEVER blue
   const colQuads11 = intel.getStimulusColor(11);
   const colGlutes18 = intel.getStimulusColor(18);
-  assert('11% Quads stimulus is cool/subdued, NOT blue (#4b6ba2 or #31528c)', colQuads11.fill !== '#4b6ba2' && colQuads11.fill !== '#31528c');
-  assert('18% Glutes stimulus shows visible warmth, NOT blue', colGlutes18.fill !== '#4b6ba2' && colGlutes18.fill !== '#31528c');
+  assert('11% Quads stimulus is cool/subdued, NOT blue (#4b6ba2 or #31528c)', colQuads11.fill !== '#4e82c3' && colQuads11.fill !== '#346cb1');
+  assert('18% Glutes stimulus shows visible warmth, NOT blue', colGlutes18.fill !== '#4e82c3' && colGlutes18.fill !== '#346cb1');
 
   // Test 7: Calf isolation vs supporting exposure
   const calfIsoHist = [{
@@ -1706,7 +1738,7 @@ try {
   const hard = intel.calculateMuscleMetrics({ now, history: [make(3,'goblet_squat','Quads',1,1)] });
   assert('5-RIR squat contributes less than 1-RIR squat',easy.Quads.stimulusScore < hard.Quads.stimulusScore);
   assert('Light squat tracks supporting calf exposure without inventing hypertrophy sets',easy.Calves.effectiveSets===0 && easy.Calves.supportingSets===3);
-  assert('An isolated old workout never proves established detraining', (()=>{const m=intel.calculateMuscleMetrics({now,history:[make(3,'bench','Chest',2,40)]});return !m.Chest.isDetraining && intel.fillFor(m.Chest).fill !== '#31528c'})());
+  assert('An isolated old workout never proves established detraining', (()=>{const m=intel.calculateMuscleMetrics({now,history:[make(3,'bench','Chest',2,40)]});return !m.Chest.isDetraining && intel.fillFor(m.Chest).fill !== '#346cb1'})());
   const grouped = intel.calculateGroupMetrics(intel.calculateMuscleMetrics({now,history:[make(3,'db_lateral_raise','Side delts',1)]})).find(x=>x.name==='Shoulders');
   assert('Group stimulus derives from aggregate dose and aggregate target, not mean of percentages', grouped.stimulusScore === intel.trainingDoseScore(grouped.doseWeekly,grouped.targetSets));
   const individual = intel.calculateMuscleMetrics({now,history:[make(3,'db_lateral_raise','Side delts',1)]});
@@ -1727,7 +1759,7 @@ try {
   const zones = [...svg.matchAll(/<path[^>]+data-muscle="(Side delts|Rear delts)"[^>]+d="([^"]+)"/g)];
   assert('Back side-delt and rear-delt shapes are not identical',zones.length===4 && zones[0][2]!==zones[2][2]);
   const blueNever = intel.fillFor({ever:true,daysSince:35,stimulusScore:0,isDetraining:false});
-  assert('Inactivity alone cannot paint blue without a risk state',blueNever.fill!=='#31528c' && blueNever.fill!=='#4b6ba2');
+  assert('Inactivity alone cannot paint blue without a risk state',blueNever.fill!=='#346cb1' && blueNever.fill!=='#4e82c3');
   assert('Low exposure stays neutral, not bluish without detraining',intel.getStimulusColor(10).r >= intel.getStimulusColor(10).b-2);
 } catch (err) { assert(`Suite 39 Exception: ${err.message}`, false); }
 
@@ -2075,7 +2107,7 @@ try {
   const planA = RepRivalTest.getProfile().plans.pump.A;
   const tasksA = RepRivalTest.buildTasks('A', planA.pairs);
   const totalSetsA = tasksA.length;
-  assert('Workout A has planned sets (18 in pump plan)', totalSetsA === 18);
+  assert('Workout A has revised 23 planned sets', totalSetsA === 23);
 
   const activeSessionA = {
     session: 'A',
@@ -2108,10 +2140,10 @@ try {
   RepRivalTest.submitSet(mockFormData0);
 
   const curActive = RepRivalTest.getState().active;
-  assert('Log Set advances taskIndex past the completed round to 2', curActive.taskIndex === 2);
+  assert('Log Set advances taskIndex past initial solo set', curActive.taskIndex === 1);
   assert('Set 0 log is recorded accurately', curActive.logs[0] && curActive.logs[0].weight === 50 && curActive.logs[0].reps === 10 && curActive.logs[0].rir === 2);
-  assert('Superset round records logs for both active exercises', curActive.logs[1] && curActive.logs[1].reps === 10 && curActive.logs[1].rir === 2);
-  assert('Completed count is 2 of 18 sets after superset round', curActive.logs.filter(l => l && !l.skipped).length === 2);
+  assert('Initial solo movement logs only its completed set', !curActive.logs[1]);
+  assert('Completed count is 1 of 23 sets after initial set', curActive.logs.filter(l => l && !l.skipped).length === 1);
   assert('Transitions to rest stage after logging set', curActive.stage === 'rest');
   assert('Rest countdown timer is initialized', typeof curActive.restUntil === 'number' && curActive.restUntil > Date.now());
 
@@ -2129,8 +2161,8 @@ try {
   assert('Ready Now restores stage to lift', RepRivalTest.getState().active.stage === 'lift');
 
   // 6. Next round (task 2 is Set 2 of Low-incline DB press) carries forward previous completed performance
-  const set2Task = tasksA[2];
-  assert('Task 2 is Round 2 of Low-incline DB press', set2Task.ex.id === 'low_incline_db_press' && set2Task.round === 2);
+  const set2Task = tasksA[1];
+  assert('Task 1 is Round 2 of Flat DB bench press', set2Task.ex.id === 'flat_db_bench_press' && set2Task.round === 2);
   const set2Resolved = RepRivalTest.resolveSetValues(set2Task, RepRivalTest.getState().active);
   assert('Set 2 inherits Set 1 weight (50 kg)', set2Resolved.weight === 50);
   assert('Set 2 inherits Set 1 reps (10 reps)', set2Resolved.reps === 10);
@@ -2163,7 +2195,7 @@ try {
   RepRivalTest.submitSet(mockLastForm);
 
   const postFinalActive = RepRivalTest.getState().active;
-  assert('Final set logging completes all 19 sets', postFinalActive.logs.filter(Boolean).length === totalSetsA);
+  assert('Final set logging completes all 23 sets', postFinalActive.logs.filter(Boolean).length === totalSetsA);
   assert('Final set logging transitions directly to feedback stage without rest countdown', postFinalActive.stage === 'feedback' && postFinalActive.restUntil === null);
 
   // 8. Completing workout preserves history and rotates plan to B
@@ -2211,18 +2243,18 @@ try {
     {
       id: 'recent-set',
       endedAt: thirtyDaysAgo,
-      logs: [{ exId: 'low_incline_db_press', weight: 30, reps: 10, rir: 2 }] // Strongest in 90 days
+      logs: [{ exId: 'flat_db_bench_press', weight: 30, reps: 6, rir: 2 }] // Strongest in 90 days
     }
   ];
   
   const originalHistory = RepRivalTest.getState().history;
   RepRivalTest.setHistory(testHistory);
-  const best90 = RepRivalTest.bestSetLast90Days('low_incline_db_press');
+  const best90 = RepRivalTest.bestSetLast90Days('flat_db_bench_press');
   assert('bestSetLast90Days finds the strongest set within 90-day window', best90 && best90.weight === 30);
 
   // 2. Test Recommendation Adherence (targetAchieved)
-  const ex = { id: 'low_incline_db_press', min: 8, max: 12, load: 'combined' };
-  const baseline = { weight: 30, reps: 10, rir: 2 };
+  const ex = { id: 'flat_db_bench_press', min: 5, max: 8, load: 'combined' };
+  const baseline = { weight: 30, reps: 6, rir: 2 };
   
   const tasks = RepRivalTest.buildTasks('A');
   const activeSession = {
@@ -2231,36 +2263,39 @@ try {
     taskIndex: 0,
     logs: [],
     drafts: {},
+    pairs: structuredClone(RepRivalTest.getProfile().plans.pump.A.pairs),
     startedAt: new Date().toISOString()
   };
   RepRivalTest.setActive(activeSession);
   
   // Mock form meeting recommendation (rec would be 11 reps at 30kg)
   const mockFormAchieved = {
-    get: (key) => key === 'weight-0' ? '30' : (key === 'reps-0' ? '11' : '2'),
+    get: (key) => key === 'weight-0' ? '30' : (key === 'reps-0' ? '7' : '2'),
     has: (key) => true
   };
   
   RepRivalTest.resetSubmitLock();
   RepRivalTest.submitSet(mockFormAchieved);
   const achievedLog = RepRivalTest.getState().active.logs[0];
-  assert('targetAchieved is true when recommendation is met', achievedLog.targetAchieved === true);
+  assert('targetAchieved is true when recommendation is met '+JSON.stringify({active:RepRivalTest.getState().active?.stage,logs:RepRivalTest.getState().active?.logs.slice(0,2)}), achievedLog?.targetAchieved === true);
 
   // Mock form failing recommendation
   const mockFormFailed = {
-    get: (key) => key === 'weight-1' ? '30' : (key === 'reps-1' ? '10' : '2'),
+    get: (key) => key === 'weight-1' ? '30' : (key === 'reps-1' ? '6' : '2'),
     has: (key) => true
   };
   const currentActive = RepRivalTest.getState().active;
   currentActive.taskIndex = 1;
+  currentActive.stage = 'lift';
+  currentActive.restUntil = null;
   RepRivalTest.setActive(currentActive);
   RepRivalTest.resetSubmitLock();
   RepRivalTest.submitSet(mockFormFailed);
   const failedLog = RepRivalTest.getState().active.logs[1];
-  assert('targetAchieved is false when recommendation is not met', failedLog.targetAchieved === false);
+  assert('targetAchieved is false when recommendation is not met '+JSON.stringify({active:RepRivalTest.getState().active?.stage,logs:RepRivalTest.getState().active?.logs.slice(0,2)}), failedLog?.targetAchieved === false);
 
   // 3. Test Metric Chart Logic (comparableSessions)
-  const movement = { id: 'low_incline_db_press' };
+  const movement = { id: 'flat_db_bench_press' };
   const sessions = RepRivalTest.comparableSessions(movement);
   assert('comparableSessions returns all metrics (volume, load, reps, performance)', 
     sessions.length > 0 && 
@@ -2489,7 +2524,7 @@ try {
   const html=t.graphiteHomeHeatmap();
   assert('Stage 1 Home exposes semantic heatmap heading',html.includes('Muscle Heat Zones')&&html.includes('rr-g-title'));
   assert('Stage 1 Home renders front and back anatomy',html.includes('front anatomical')&&html.includes('back anatomical'));
-  assert('Stage 1 Home renders all 9 real muscle groups',(html.match(/class="rr-g-muscle-row"/g)||[]).length===9);
+  assert('Stage 1 Home renders all 9 real muscle groups',(html.match(/class="rr-g-muscle-row(?: |")/g)||[]).length===9);
   assert('Stage 1 shows stimulus and readiness independently',html.includes('STIMULUS')&&html.includes('READINESS')&&html.includes('Readiness is separate'));
   assert('Stage 1 does not add yellow to heatmap visuals',!html.toLowerCase().includes('yellow')&&!html.includes('#ffd'));
   assert('Stage 1 map keeps muscle vector interactivity',html.includes('rr160-muscle-zone')&&html.includes('data-muscle='));
