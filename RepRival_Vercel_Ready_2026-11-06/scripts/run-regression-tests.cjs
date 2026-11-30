@@ -2263,6 +2263,7 @@ try {
     taskIndex: 0,
     logs: [],
     drafts: {},
+    pairs: structuredClone(RepRivalTest.getProfile().plans.pump.A.pairs),
     startedAt: new Date().toISOString()
   };
   RepRivalTest.setActive(activeSession);
@@ -2276,7 +2277,7 @@ try {
   RepRivalTest.resetSubmitLock();
   RepRivalTest.submitSet(mockFormAchieved);
   const achievedLog = RepRivalTest.getState().active.logs[0];
-  assert('targetAchieved is true when recommendation is met', achievedLog.targetAchieved === true);
+  assert('targetAchieved is true when recommendation is met '+JSON.stringify({active:RepRivalTest.getState().active?.stage,logs:RepRivalTest.getState().active?.logs.slice(0,2)}), achievedLog?.targetAchieved === true);
 
   // Mock form failing recommendation
   const mockFormFailed = {
@@ -2289,7 +2290,7 @@ try {
   RepRivalTest.resetSubmitLock();
   RepRivalTest.submitSet(mockFormFailed);
   const failedLog = RepRivalTest.getState().active.logs[1];
-  assert('targetAchieved is false when recommendation is not met', failedLog.targetAchieved === false);
+  assert('targetAchieved is false when recommendation is not met '+JSON.stringify({active:RepRivalTest.getState().active?.stage,logs:RepRivalTest.getState().active?.logs.slice(0,2)}), failedLog?.targetAchieved === false);
 
   // 3. Test Metric Chart Logic (comparableSessions)
   const movement = { id: 'low_incline_db_press' };
