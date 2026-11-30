@@ -1327,7 +1327,7 @@ try {
   assert('index.html includes muscle-intelligence.js script tag', htmlContent.includes('<script src="/muscle-intelligence.js"></script>'));
 
   const intelIdx = htmlContent.indexOf('src="/muscle-intelligence.js"');
-  const bodyMapIdx = htmlContent.indexOf('src="/body-map.js"');
+  const bodyMapIdx = htmlContent.indexOf('src="/body-map.js?v=2"');
   const adaptiveIdx = htmlContent.indexOf('src="/adaptive.js"');
   const appIdx = htmlContent.indexOf('src="/app.js');
 
