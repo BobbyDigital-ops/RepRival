@@ -3066,7 +3066,9 @@ try {
   const app=fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8');
   const css=fs.readFileSync(path.join(__dirname,'../public/graphite-session.css'),'utf8');
   assert('Workout omits redundant duplicated Benchmark line',!app.includes('Benchmark: ')&&!app.includes('rr-session-previous">'));
-  assert('Progression advice is now conditional and succinct',app.includes("differsFromRec ?")&&app.includes('Why not try'));
+  assert('Progression advice is now conditional and succinct',app.includes('optionalTarget = differsFromRec')&&app.includes('Why not try'));
+  assert('Overload suggestion or optional extra rep is available in every active movement',app.includes('const optionalTarget = differsFromRec')&&app.includes('overloadIsOptional')&&app.includes('data-action="apply-overload"'));
+  assert('Pre-filled progression does not remove the overload button when a rep can be added',app.includes('currentReps+1')&&app.includes('Try this'));
   assert('Finisher screen retains manual search, shuffle, swap and editable reps/weight',[
     'rr-finisher-list-heading','rr-finisher-movement-picker','data-action="finisher-shuffle"',
     'data-action="finisher-swap"','data-finisher-exercise','data-finisher-reps','data-finisher-weight'
