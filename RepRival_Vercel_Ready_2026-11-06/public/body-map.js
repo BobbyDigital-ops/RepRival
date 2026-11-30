@@ -71,7 +71,7 @@ window.RepRivalBodyMap=(function(){
       const col=typeof visualPalette==='function'
         ? visualPalette(scores[muscle],baseColor,muscle)
         : baseColor;
-      const overheated=Number(scores[muscle]?.visualCoveragePct||0)>100;
+      const overheated=Number(scores[muscle]?.visualCoveragePct||0)>100&&Number(scores[muscle]?.effectiveSets||0)>0;
       /* Untrained regions remain transparent but tappable for detailed history. */
       // Both image and vector shapes share coordinates; the alpha mask clips the
       // zone fill strictly to visible anatomy instead of floating outside it.
