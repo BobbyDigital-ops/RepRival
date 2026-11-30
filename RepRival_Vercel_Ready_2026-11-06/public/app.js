@@ -2441,23 +2441,15 @@
             <div class="cue-stack">${movementCue(ex)}</div>
           </div>
 
-          <div class="mini-previous rr-session-previous">
-            <span style="color:#94a3b8;">${resolved.prevRoundLog ? 'Prev: ' + esc(scoreLabel(resolved.prevRoundLog)) : (resolved.histLog ? 'Benchmark: ' + esc(scoreLabel(resolved.histLog)) : 'First session')}</span>
-          </div>
-
-          <!-- Progressive Overload Recommendation -->
-          <div class="overload-badge rr-session-recommendation ${differsFromRec || resolved.hasOverload ? 'has-overload' : ''}">
-            <div style="font-size:11px; line-height:1.3; color:#cbd5e1;">
-              <span style="font-weight:800; color:#ff9f66; font-size:9px; letter-spacing:0.5px; display:block;">READY TO PROGRESS?</span>
-              <div>${differsFromRec||resolved.hasOverload?'Why not try':'Aim for'} <strong>${resolved.rec.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(resolved.rec.weight, ex)):''} × ${resolved.rec.reps} reps</strong></div>
+          <!-- Historical performance is already reflected in the default fields.
+               Keep the PB note above; only surface a recommendation if it differs. -->
+          ${differsFromRec ? `
+          <div class="overload-badge rr-session-recommendation has-overload" aria-label="Progression suggestion">
+            <div class="rr-recommendation-text"><span>PROGRESSION IDEA</span>
+              <strong>Why not try ${resolved.rec.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(resolved.rec.weight,ex)):''} × ${resolved.rec.reps} reps?</strong>
             </div>
-            ${differsFromRec ? `
-              <button type="button" class="btn sm primary btn-apply-overload" data-action="apply-overload" data-index="${idx}" data-weight="${resolved.rec.weight}" data-reps="${resolved.rec.reps}" style="min-height:30px; padding:4px 10px; font-size:11px; background:#d97241; font-weight:700;">
-                Apply ⚡
-              </button>
-            ` : ''}
-          </div>
-
+            <button type="button" class="btn sm primary btn-apply-overload" data-action="apply-overload" data-index="${idx}" data-weight="${resolved.rec.weight}" data-reps="${resolved.rec.reps}">Use this</button>
+          </div>` : ''}
           <div class="form-grid compact-edit rr-session-numbers" data-edit-fields="${idx}">
             <div class="field stepper-field" style="margin:0;">
               <label style="font-size:10px; color:#aaa8a5; margin-bottom:6px; display:block; text-transform:uppercase; letter-spacing:0.8px; font-weight:800;">Weight (${ex.load==='bodyweight'?'BW':(perDb?(isSingle?'kg (single DB)':'kg (combined)'):'kg')})</label>
