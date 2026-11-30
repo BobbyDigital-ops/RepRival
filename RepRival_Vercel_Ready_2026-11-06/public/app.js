@@ -1658,7 +1658,7 @@
                 <!-- Overload Banner -->
                 <div style="background:rgba(217,114,65,0.1); border-radius:6px; padding:6px 8px; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
                   <div style="font-size:11px; color:#cbd5e1; flex:1;">
-                    <span style="font-weight:700; color:#ff9f66;">⚡ REC:</span> ${esc(res.rec.reason)} (${res.rec.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(res.rec.weight, ex)):''} × ${res.rec.reps})
+                    <span style="font-weight:700; color:#ff9f66;">Suggestion:</span> Why not try ${res.rec.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(res.rec.weight, ex)):''} × ${res.rec.reps} reps?
                   </div>
                   ${differs ? `
                     <button type="button" class="btn sm primary" data-action="apply-overload-rest" data-index="${idx}" data-weight="${res.rec.weight}" data-reps="${res.rec.reps}" style="font-size:10px; padding:2px 8px; background:#d97241; flex-shrink:0;">Apply</button>
@@ -1849,7 +1849,7 @@
   }
   function previousMatchingSet(exId,round){
     for(const session of [...state.history].reverse()){
-      const logs=(session.logs||[]).filter(x=>sameExercise(x,exId) && !x.skipped);
+      const logs=(session.logs||[]).filter(x=>sameExercise(x,exId) && !x.skipped && !x.isFinisher);
       if(logs.length)return logs.find(l=>l.round===round)||logs[Math.min(round-1,logs.length-1)];
     }return null;
   }
@@ -2049,7 +2049,7 @@
     const comparisons = [];
     for (const session of (state.history || [])) {
       const logs = (session.logs || []).filter(l => l &&
-        sameExercise(l,ex.id) && intel.validWorkingSet(l) &&
+        sameExercise(l,ex.id) && !l.isFinisher && intel.validWorkingSet(l) &&
         l.rir != null && Number(l.rir) <= 5);
       if (!logs.length) continue;
       const estimatedCapacity = l => {
@@ -2394,6 +2394,7 @@
                 <span class="eyebrow" style="color:#d97241; font-weight:800; font-size:10px; letter-spacing:1px;">${a.isCircuit ? 'ROUND '+t.round+' · MOVE '+(t.ei+1)+'/'+pair.exercises.length : isSolo ? 'MOVEMENT' : 'ROUND ' + group.task.round + ' · EXERCISE ' + (i+1) + '/' + activeGroupItems.length}</span>
                 <button type="button" class="btn text btn-compact-action btn-exercise-options" data-action="open-active-exercise-edit-modal" data-pair="${t.pi}" data-ex="${t.ei}" data-index="${idx}" style="font-size:11px; padding:3px 8px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:6px; color:#cbd5e1; font-weight:700;">••• Edit</button>
               </div>
+              ${personalBests(ex.id)?.best?'<p class="rr-current-pb">Current PB: '+esc(scoreLabel(personalBests(ex.id).best))+'</p>':''}
               <h2 class="rr-session-exercise-name">${esc(ex.name)} <span class="rr-session-set-number">· ${t.round}/${ex.sets}</span></h2>
               <p class="tiny muted" style="margin:0 0 6px 0;">${esc(ex.displayMuscle||ex.muscle)} · Target: ${ex.min}–${ex.max} ${esc(ex.unit||'reps')}</p>
             </div>
@@ -2401,15 +2402,14 @@
           </div>
 
           <div class="mini-previous rr-session-previous">
-            ${personalBests(ex.id)?.best ? `<span style="font-weight:700; color:#7dc9a2;">🏆 Best: ${esc(scoreLabel(personalBests(ex.id).best))}</span> <i style="color:#4a5568;">•</i> ` : ''}
             <span style="color:#94a3b8;">${resolved.prevRoundLog ? 'Prev: ' + esc(scoreLabel(resolved.prevRoundLog)) : (resolved.histLog ? 'Benchmark: ' + esc(scoreLabel(resolved.histLog)) : 'First session')}</span>
           </div>
 
           <!-- Progressive Overload Recommendation -->
           <div class="overload-badge rr-session-recommendation ${differsFromRec || resolved.hasOverload ? 'has-overload' : ''}">
             <div style="font-size:11px; line-height:1.3; color:#cbd5e1;">
-              <span style="font-weight:800; color:#ff9f66; font-size:9px; letter-spacing:0.5px; display:block;">⚡ RECOMMENDED</span>
-              <div>${esc(resolved.rec.reason)}: <strong>${resolved.rec.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(resolved.rec.weight, ex)):''} × ${resolved.rec.reps}</strong></div>
+              <span style="font-weight:800; color:#ff9f66; font-size:9px; letter-spacing:0.5px; display:block;">READY TO PROGRESS?</span>
+              <div>${differsFromRec||resolved.hasOverload?'Why not try':'Aim for'} <strong>${resolved.rec.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(resolved.rec.weight, ex)):''} × ${resolved.rec.reps} reps</strong></div>
             </div>
             ${differsFromRec ? `
               <button type="button" class="btn sm primary btn-apply-overload" data-action="apply-overload" data-index="${idx}" data-weight="${resolved.rec.weight}" data-reps="${resolved.rec.reps}" style="min-height:30px; padding:4px 10px; font-size:11px; background:#d97241; font-weight:700;">
