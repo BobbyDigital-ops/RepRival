@@ -1339,7 +1339,7 @@
       <div class="rr-g-legend" aria-label="Muscle heat colours">
         <div class="rr-g-gradient" aria-hidden="true"></div>
         <div class="rr-g-legend-ends"><span>COOL · LOWER HEAT</span><span>RED · HIGHER HEAT</span></div>
-        <p>Ten color bands show your completed weekly training volume alongside recent stimulus. Above 100% weekly sets, muscles glow with extra heat; this does not mean your body has unlimited physiological stimulus. Blue indicates fading activity, and readiness is measured separately.</p>
+        <p>Ten color bands show your completed weekly training volume alongside recent stimulus. Above 100% weekly sets, muscles glow with extra heat; this does not mean unlimited physiological stimulus. Blue shows fading stimulus in previously trained muscles. Readiness is separate.</p>
       </div>
     </section>`;
   }
