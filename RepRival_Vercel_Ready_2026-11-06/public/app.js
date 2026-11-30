@@ -219,6 +219,23 @@
       profile().plans.pump=structuredClone(PLAN);
       profile().pumpRotation20261130=true;
     }
+    // A targeted, once-only migration for existing accounts already on the
+    // November programme. Do not replace customised workouts or history.
+    if(profile().role==='admin'&&!profile().demo&&!profile().repTargets20261130v2){
+      const widenTargets=pairs=>{
+        for(const pair of pairs||[])for(const ex of pair.exercises||[]){
+          if(ex.id==='db_deadlift'&&Number(ex.min)===8&&Number(ex.max)===12)ex.max=20;
+          if(/^(ab_rollout|kneeling_ab_rollout)$/.test(ex.id)&&Number(ex.max)===12){
+            ex.min=10;ex.max=25;
+          }
+        }
+      };
+      for(const session of Object.values(profile().plans?.pump||{}))widenTargets(session?.pairs);
+      // Keep an in-progress workout intact except for non-destructive rep guidance.
+      if(state.active&&['A','B','C','D','E','F'].includes(state.active.session)&&
+          (!state.active.planId||state.active.planId==='pump'))widenTargets(state.active.pairs);
+      profile().repTargets20261130v2=true;
+    }
     selectedPlan=profile().planId;
     SESSION_ORDER=Object.keys(profile().plans[selectedPlan]||PLAN);
     if(!SESSION_ORDER.includes(state.next))state.next=SESSION_ORDER[0];
