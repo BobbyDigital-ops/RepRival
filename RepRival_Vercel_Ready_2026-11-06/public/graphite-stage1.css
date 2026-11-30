@@ -523,3 +523,64 @@ body.rr-graphite-home{background:linear-gradient(180deg,#191b1e,#111315 34%,#0b0
   .rr-graphite-home :is(.btn,button,input,select){touch-action:manipulation}
 }
 @media(prefers-reduced-motion:reduce){.rr-graphite-home *{scroll-behavior:auto!important}}
+
+
+/* 2026-11-30 heat follow-up: one visible color band per 10% of weekly heat. */
+.rr-graphite-home .rr-g-gradient {
+  background:linear-gradient(90deg,
+    #4a78b8 0% 10%,#5e82ad 10% 20%,
+    #75809f 20% 30%,#8b718a 30% 40%,
+    #a85f79 40% 50%,#bf4c69 50% 60%,
+    #d03e5c 60% 70%,#e03c54 70% 80%,
+    #ed444f 80% 90%,#ff555a 90% 100%)!important;
+  border:1px solid #8b6b83!important;box-shadow:inset 0 2px 5px #10101a55!important
+}
+.rr-graphite-home .rr-g-home-heat .rr160-overheated {
+  stroke:#ffb39c;stroke-width:3;stroke-opacity:.65;
+}
+.rr160-atlas .rr160-ember-shimmer {
+  fill:#ff684d;fill-opacity:.29;stroke:#ffb79b;stroke-opacity:.63;
+  stroke-width:5;mix-blend-mode:screen;pointer-events:none;
+  filter:drop-shadow(0 0 13px #f85e54);
+  animation:rr-ember-breathe 2.9s ease-in-out infinite;
+  transform-box:fill-box;transform-origin:center
+}
+.rr-graphite-home .rr-g-muscle-row.rr-excess-stimulus {
+  border:1px solid #aa5969!important;
+  background:radial-gradient(ellipse at 0% 35%,#74384657,transparent 62%),
+    linear-gradient(125deg,#382830,#26252e)!important;
+  box-shadow:inset 3px 0 0 #ff6d74,0 2px 12px #0c091377!important;
+}
+.rr-graphite-home .rr-g-muscle-row.rr-excess-stimulus .rr-g-metric-head strong{
+  color:#ff6e74!important;text-shadow:0 0 10px #f25c5c78!important
+}
+.rr-graphite-home .rr-ember-badge {
+  display:inline-flex;align-items:center;gap:4px;
+  color:#ffc1a7!important;font-size:9px!important;letter-spacing:.17px!important;
+  font-weight:820!important;text-shadow:0 0 8px #e958507a;
+  animation:rr-ember-label 3.2s ease-in-out infinite
+}
+.rr-graphite-home .rr-week-overload{
+  border:1px solid #bb6578!important;
+  background:linear-gradient(110deg,#542e3c,#352631)!important;
+  box-shadow:inset 0 1px 0 #e7adb223,0 0 14px #cc4f6240!important
+}
+.rr-graphite-home .rr-week-overload strong{
+  color:#ffe0db!important;text-shadow:0 0 13px #f05c6682!important
+}
+.rr-graphite-home .rr-week-overload .rr-weekly-bar i{
+  background:linear-gradient(90deg,#ad465f,#fa626b)!important;
+  box-shadow:0 0 10px #e6566e8c!important;
+}
+@keyframes rr-ember-breathe{
+  0%,100%{fill-opacity:.22;stroke-opacity:.45;filter:drop-shadow(0 0 8px #e75a4f)}
+  50%{fill-opacity:.52;stroke-opacity:.93;filter:drop-shadow(0 0 23px #f98a66)}
+}
+@keyframes rr-ember-label{
+  0%,100%{opacity:.83}
+  50%{opacity:1}
+}
+@media(prefers-reduced-motion:reduce){
+  .rr160-atlas .rr160-ember-shimmer,
+  .rr-graphite-home .rr-ember-badge{animation:none!important}
+}
