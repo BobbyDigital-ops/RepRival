@@ -1239,18 +1239,39 @@
       <path d="M19 15L25 17L31 15" fill="none" stroke="currentColor" stroke-width=".8"/>
     </svg>`;
   }
+  function weeklyPlanProgress(){
+ const now=new Date(),day=now.getDay(),monday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(day===0?6:day-1)).getTime();
+ const codes=Object.keys(PLAN),regular=(state.history||[]).filter(sess=>{
+  const at=Date.parse(sess.endedAt||sess.startedAt||'');
+  return Number.isFinite(at)&&at>=monday&&at<Date.now()+3600000&&codes.includes(sess.session)&&(!sess.planId||sess.planId==='pump');
+ });
+ const groupA=regular.filter(sess=>['A','B','C'].includes(sess.session)).length;
+ const groupB=regular.filter(sess=>['D','E','F'].includes(sess.session)).length;
+ const plannedCodes=groupA>groupB?['A','B','C']:groupB>groupA?['D','E','F']:codes.indexOf(state.next)<3?['A','B','C']:['D','E','F'];
+ const goals=Object.fromEntries(plannedCodes.map(code=>[code,PLAN[code].pairs.flatMap(p=>p.exercises).reduce((n,e)=>n+(e.sets||0),0)]));
+ const counts=Object.fromEntries(codes.map(code=>[code,0]));
+ for(const session of regular)for(const log of session.logs||[]){
+   if(!log||log.skipped||log.isFinisher||String(log.pair||'').startsWith('FIN'))continue;
+   counts[session.session]=(counts[session.session]||0)+1;
+ }
+ const scheduled=Object.values(goals).reduce((n,x)=>n+x,0);
+ const base=plannedCodes.reduce((n,code)=>n+Math.min(goals[code],counts[code]||0),0);
+ const additional=codes.reduce((n,code)=>n+Math.max(0,(counts[code]||0)-(goals[code]||0)),0);
+ return {percent:scheduled?Math.round(100*(base+additional)/scheduled):0,complete:plannedCodes.every(code=>(counts[code]||0)>=goals[code]),base,additional,scheduled,plannedCodes};
+}
   function graphiteMuscleRow(m) {
     const s=Math.min(100,Math.max(0,Math.round(Number(m.stimulusScore)||0)));
     const r=m.readinessScore==null||!Number.isFinite(Number(m.readinessScore))?null:Math.max(0,Math.min(100,Math.round(Number(m.readinessScore))));
     const eff=Number(m.effectiveSets)||0;
     const target=Number(m.targetSets)||10;
     const sets=(Number.isInteger(eff)?String(eff):eff.toFixed(1).replace(/\.0$/,''))+'/'+target+' sets';
+    const coverage=Math.round(eff/Math.max(1,target)*100);
     const status=esc(m.readinessState||'Insufficient data'),pct=r==null?'—':r+'%';
     const color=graphiteHeatColour(s);
-    return `<div class="rr-g-muscle-row" aria-label="${esc(m.name)}: stimulus ${s} percent, readiness ${esc(pct)}, ${esc(sets)}">
+    return `<div class="rr-g-muscle-row ${coverage>110?'rr-excess-stimulus':''}" aria-label="${esc(m.name)}: stimulus ${s} percent, weekly volume ${coverage} percent, readiness ${esc(pct)}, ${esc(sets)}">
       <div class="rr-g-muscle-identity"><div class="rr-g-muscle-title"><strong>${esc(m.name)}</strong><small>${esc(sets)}</small></div></div>
       <div class="rr-g-muscle-dose">
-        <div class="rr-g-metric-head"><span>STIMULUS</span><strong style="color:${color}">${s}%</strong></div>
+        <div class="rr-g-metric-head"><span>STIMULUS</span><strong style="color:${color}">${s}%</strong><small class="rr-week-coverage">${coverage}% weekly sets</small></div>
         <div class="rr-g-track" role="progressbar" aria-label="${esc(m.name)} stimulus" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s}"><i style="width:${s}%;background:${color}"></i></div>
       </div>
       <div class="rr-g-muscle-ready"><span>READINESS</span><strong>${esc(pct)}</strong><small>${status}</small></div>
@@ -1261,6 +1282,7 @@
     const data=heatData(7);
     const groups=window.RepRivalIntelligence?.calculateGroupMetrics?.(data)||[];
     const ready=groups.filter(m=>m.readinessState==='Ready'||m.readinessState==='Mostly ready').length;
+    const weekly=weeklyPlanProgress();
     const front=window.RepRivalBodyMap.figure('front',data,graphiteAtlasPalette);
     const back=window.RepRivalBodyMap.figure('back',data,graphiteAtlasPalette);
     return `<section class="rr-g-home-heat" aria-labelledby="rr-g-title">
@@ -1271,6 +1293,7 @@
           <div class="rr-g-ready-summary"><strong>${ready}/${groups.length}</strong><small>READY</small></div>
         </div>
         <p>Training stimulus and recovery at a glance.</p>
+        <div class="rr-weekly-plan ${weekly.percent>100?'rr-week-overload':''}"><span>WEEKLY PLAN · ${weekly.complete?'COMPLETE':'IN PROGRESS'}</span><strong>${weekly.percent>110?'🔥 ':''}${weekly.percent}%</strong><div class="rr-weekly-bar"><i style="width:${Math.min(100,weekly.percent)}%"></i></div><small>${weekly.base} of ${weekly.scheduled} planned sets · ${weekly.additional} bonus sets · finishers optional</small></div>
       </div>
       <div class="rr-g-body-pair" aria-label="Front and back interactive anatomical muscle maps">
         <div class="rr-g-body-view"><div class="rr-g-body-svg">${front}</div><span>FRONT</span></div>
@@ -1282,7 +1305,7 @@
       <div class="rr-g-legend" aria-label="Muscle heat colours">
         <div class="rr-g-gradient" aria-hidden="true"></div>
         <div class="rr-g-legend-ends"><span>COOL · LOWER STIMULUS</span><span>WARM · HIGHER STIMULUS</span></div>
-        <p>Heat Zones reflect completed sets only, with fractional credit for assisting muscles; upcoming workouts are not counted. Blue shows fading stimulus in previously trained muscles. Never-trained muscles stay neutral. Readiness is separate.</p>
+        <p>Heat Zones reflect completed sets only, including finisher sets with fractional credit for assisting muscles; upcoming workouts are not counted. Blue shows fading stimulus in previously trained muscles. Never-trained muscles stay neutral. Readiness is separate.</p>
       </div>
     </section>`;
   }
