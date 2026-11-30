@@ -72,6 +72,13 @@ console.log('================================================================\n'
 
 // -----------------------------------------------------------------------------
 
+const productionHtml=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+const prodLibrary=productionHtml.indexOf('src="/exercise-library.js"');
+const prodRelease=productionHtml.indexOf('src="/release-20261130.js?v=2"');
+const prodApp=productionHtml.indexOf('src="/app.js');
+assert('Vite production entrypoint loads November release between library and application',
+  prodLibrary>=0 && prodRelease>prodLibrary && prodApp>prodRelease);
+
  // November rotation and finishers regression: future plan, historical workouts and shuffle.
 try{
   const R=window.RepRivalRelease20261130,T=window.RepRivalTest;
