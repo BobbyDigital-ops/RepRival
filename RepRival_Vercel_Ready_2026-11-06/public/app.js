@@ -1724,15 +1724,14 @@
                 </div>
                 <div style="font-size:11px; color:#aaa8a5; margin-bottom:8px;">Set ${t.round}/${ex.sets} · ${esc(ex.displayMuscle||ex.muscle)}</div>
 
-                <!-- Overload Banner -->
-                <div style="background:rgba(217,114,65,0.1); border-radius:6px; padding:6px 8px; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                ${!state.active?.acceptedOverload?.[ex.id]?`<div data-overload-rest-banner="${idx}" style="background:rgba(217,114,65,0.1); border-radius:6px; padding:6px 8px; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
                   <div style="font-size:11px; color:#cbd5e1; flex:1;">
                     <span style="font-weight:700; color:#ff9f66;">Suggestion:</span> Why not try ${res.rec.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(res.rec.weight, ex)):''} × ${res.rec.reps} reps?
                   </div>
                   ${differs ? `
                     <button type="button" class="btn sm primary" data-action="apply-overload-rest" data-index="${idx}" data-weight="${res.rec.weight}" data-reps="${res.rec.reps}" style="font-size:10px; padding:2px 8px; background:#d97241; flex-shrink:0;">Apply</button>
                   ` : ''}
-                </div>
+                </div>`:''}
 
                 <!-- Steppers -->
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
@@ -2485,8 +2484,7 @@
             <div class="cue-stack">${movementCue(ex)}</div>
           </div>
 
-          <!-- Keep a concise overload control available on every movement. -->
-          <div class="overload-badge rr-session-recommendation ${differsFromRec?'has-overload':''}" aria-label="Progressive overload option">
+          ${!a.acceptedOverload?.[ex.id]?`<div class="overload-badge rr-session-recommendation ${differsFromRec?'has-overload':''}" aria-label="Progressive overload option">
             <div class="rr-recommendation-text">
               <span>${overloadIsOptional?'OPTIONAL PROGRESSION':'PROGRESSION IDEA'}</span>
               <strong>${overloadChanges
@@ -2496,7 +2494,7 @@
             </div>
             ${overloadChanges?`<button type="button" class="btn sm primary btn-apply-overload"
               data-action="apply-overload" data-index="${idx}" data-weight="${optionalTarget.weight}" data-reps="${optionalTarget.reps}">Try this</button>`:''}
-          </div>
+          </div>`:'' }
           <div class="form-grid compact-edit rr-session-numbers" data-edit-fields="${idx}">
             <div class="field stepper-field" style="margin:0;">
               <label style="font-size:10px; color:#aaa8a5; margin-bottom:6px; display:block; text-transform:uppercase; letter-spacing:0.8px; font-weight:800;">Weight (${ex.load==='bodyweight'?'BW':(perDb?(isSingle?'kg (single DB)':'kg (combined)'):'kg')})</label>
@@ -6020,8 +6018,11 @@
         state.active.drafts = state.active.drafts || {};
         if(w !== '') state.active.drafts[`weight-${idx}`] = Number(w);
         if(r !== '') state.active.drafts[`reps-${idx}`] = Number(r);
+        const acceptedTask=buildTasks(state.active.session).find(x=>x.index===Number(idx));
+        if(acceptedTask){state.active.acceptedOverload=state.active.acceptedOverload||{};state.active.acceptedOverload[acceptedTask.ex.id]=true;}
         save();
       }
+      el.closest('[data-overload-rest-banner]')?.remove();
       showToast(`Applied recommendation: ${w !== '' ? w + ' kg × ' : ''}${r} reps`);
       return;
     }
@@ -6095,6 +6096,8 @@
         state.active.drafts = state.active.drafts || {};
         if(w !== '') state.active.drafts[`weight-${idx}`] = Number(w);
         if(r !== '') state.active.drafts[`reps-${idx}`] = Number(r);
+        const acceptedTask=buildTasks(state.active.session).find(x=>x.index===Number(idx));
+        if(acceptedTask){state.active.acceptedOverload=state.active.acceptedOverload||{};state.active.acceptedOverload[acceptedTask.ex.id]=true;}
         save();
       }
       render();
