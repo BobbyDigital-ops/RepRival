@@ -38,58 +38,56 @@
   };
   const pair=(id,restMin,restMax,...members)=>({id,restMin,restMax,exercises:members.map(x=>ex(...x))});
   const make=(name,week,entries)=>({
-    name,subtitle:'Week '+week+' · guided strength · optional finisher',
+    name,subtitle:'Rotation '+week+' · guided strength · optional finisher',
     pairs:entries.map((entry,i)=>pair(String.fromCharCode(65+i),entry[0],entry[1],...entry.slice(2)))
   });
   window.REPQUEST_PROGRAM={
-    A:make('Monday · Chest & arms','A',[
+    A:make('Workout 1 · Chest & arms','A',[
       [90,120,['flat_db_bench_press',3,5,8]],
-      [75,105,['single_arm_db_row',3],['incline_db_curl',3]],
-      [75,105,['reverse_lunge',3],['overhead_db_triceps_extension',3]],
+      [75,105,['single_arm_db_row',3],['reverse_lunge',3]],
+      [75,105,['incline_db_curl',3],['overhead_db_triceps_extension',3]],
       [60,90,['kb_swing',2],['db_calf_raise',2]],
       [60,90,['db_lateral_raise',2],['ab_rollout',2]]
     ]),
-    B:make('Wednesday · Shoulders & strength','A',[
+    B:make('Workout 2 · Shoulders & strength','A',[
       [90,120,['seated_db_press',3]],
       [90,120,['db_romanian_deadlift',3],['hammer_curl',3]],
-      [75,105,['low_incline_db_press',2,10,15],['db_bent_over_row',2]],
+      [75,105,['db_bent_over_row',2],['lying_db_triceps_extension',2]],
       [60,90,['db_shrug',2],['db_woodchop',3,10,12]],
-      [60,90,['lying_db_triceps_extension',2]],
       [60,90,['chest_supported_rear_fly',2],['ab_rollout',3]]
     ]),
-    C:make('Friday · Athletic full body','A',[
-      [90,120,['goblet_squat',3],['db_renegade_row',3]],
-      [75,105,['low_incline_db_press',3,10,15],['incline_db_curl',3]],
+    C:make('Workout 3 · Chest & athletic strength','A',[
+      [90,120,['flat_db_bench_press',3,5,8],['goblet_squat',3]],
+      [75,105,['db_renegade_row',3],['incline_db_curl',3]],
       [90,120,['db_deadlift',2]],
-      [75,105,['kb_swing',3]],
+      [75,105,['kb_swing',3],['db_calf_raise',2]],
       [60,90,['overhead_db_triceps_extension',2],['db_lateral_raise',2]],
-      [60,90,['ab_rollout',2],['db_calf_raise',2]]
-    ]),
-    D:make('Monday · Shoulders & power','B',[
-      [90,120,['arnold_press',3],['inverted_row_neutral',3]],
-      [90,120,['flat_db_bench_press',3,5,8]],
-      [75,105,['db_hip_thrust',2],['incline_db_curl',2]],
-      [75,105,['kb_swing',2]],
-      [60,90,['overhead_db_triceps_extension',2],['db_lateral_raise',2]],
-      [60,90,['ab_rollout',3],['db_woodchop',3,10,12]],
-      [60,90,['db_calf_raise',2]]
-    ]),
-    E:make('Wednesday · Chest & arms','B',[
-      [90,120,['low_incline_db_press',3,10,15],['incline_db_curl',3]],
-      [90,120,['reverse_lunge',3],['single_arm_db_row',3]],
-      [90,120,['db_romanian_deadlift',2]],
-      [60,90,['flat_db_pec_fly',2],['lying_db_triceps_extension',2]],
-      [60,90,['db_shrug',2],['chest_supported_rear_fly',2]],
       [60,90,['ab_rollout',2]]
     ]),
-    F:make('Friday · Strength & conditioning','B',[
+    D:make('Workout 4 · Shoulders & power','B',[
+      [75,105,['kb_swing',2],['db_calf_raise',2]],
+      [90,120,['arnold_press',3],['inverted_row_neutral',3]],
+      [75,105,['db_hip_thrust',2],['overhead_db_triceps_extension',2]],
+      [60,90,['incline_db_curl',2],['db_lateral_raise',2]],
+      [60,90,['ab_rollout',3],['db_woodchop',3,10,12]],
+      [90,120,['low_incline_db_press',2,10,15]]
+    ]),
+    E:make('Workout 5 · Chest & arms','B',[
       [90,120,['flat_db_bench_press',3,5,8]],
-      [90,120,['db_deadlift',2]],
+      [90,120,['low_incline_db_press',3,10,15],['reverse_lunge',3]],
+      [90,120,['single_arm_db_row',3],['db_romanian_deadlift',2]],
+      [60,90,['flat_db_pec_fly',2],['lying_db_triceps_extension',2]],
+      [60,90,['incline_db_curl',3],['db_shrug',2]],
+      [60,90,['ab_rollout',2]]
+    ]),
+    F:make('Workout 6 · Shoulders & conditioning','B',[
       [90,120,['kb_clean_press',2,5,8]],
+      [90,120,['db_deadlift',2]],
       [75,105,['db_renegade_row',3],['hammer_curl',3]],
-      [75,105,['kb_swing',2]],
+      [75,105,['low_incline_db_press',3,10,15],['ab_rollout',2]],
+      [75,105,['kb_swing',2],['db_calf_raise',2]],
       [60,90,['db_lateral_raise',2],['overhead_db_triceps_extension',2]],
-      [60,90,['ab_rollout',2],['db_calf_raise',2]]
+      [60,90,['chest_supported_rear_fly',2]]
     ])
   };
   // Finishers are only a bonus to planned strength work; no blocked exercise,
