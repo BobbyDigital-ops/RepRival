@@ -1874,7 +1874,7 @@
     const skipped=a?.logs?.filter(l => l && l.skipped).length||0;
     const totalTasks=buildTasks(day).length;
     const allDone=a && ((completed + skipped) >= totalTasks || a.stage === 'feedback') && totalTasks > 0;
-    const groups=pairs.map((p,i)=>`<div class="preworkout-block"><div class="preworkout-block-header"><span>${p.exercises.length>1?'SUPERSET':'BLOCK'} ${i+1}</span><span>${p.restMin}–${p.restMax}s rest</span></div>${p.exercises.length>1?`<div class="superset-rest-badge compact"><span>15–30s transition rest between movements · ${p.restMin}–${p.restMax}s full rest after superset round</span></div>`:''}${p.exercises.map((ex,ei)=>`<div class="preworkout-ex"><div><strong>${esc(ex.name)}</strong><small>${esc(ex.displayMuscle||ex.muscle)} · ${esc(ex.min)}–${esc(ex.max)} ${esc(ex.unit||'reps')} ${esc(ex.suffix||'')}</small></div><div class="preworkout-actions"><button type="button" class="quiet-link" data-action="swap-exercise" data-pair="${i}" data-ex="${ei}">⇄ Swap</button><button type="button" class="quiet-link text-danger" data-action="drop-exercise" data-pair="${i}" data-ex="${ei}">✕ Drop</button></div></div>`).join('')}<div class="mt8"><button type="button" class="btn text" data-action="add-exercise" data-pair="${i}">＋ Add exercise</button></div></div>`).join('');
+    const groups=pairs.map((p,i)=>`<div class="preworkout-block"><div class="preworkout-block-header"><span>${p.exercises.length>1?'SUPERSET':'BLOCK'} ${i+1}</span><span>${p.restMin}–${p.restMax}s rest</span></div>${p.exercises.length>1?`<div class="superset-rest-badge compact"><span>15–30s transition rest between movements · ${p.restMin}–${p.restMax}s full rest after superset round</span></div>`:''}${p.exercises.map((ex,ei)=>`<div class="preworkout-ex"><div><strong>${esc(ex.name)}</strong><small>${esc(ex.displayMuscle||ex.muscle)}</small><div style="font-size:13px;color:#f5ede6;font-weight:700;margin-top:3px">${ex.sets} sets × ${esc(ex.min)}–${esc(ex.max)} ${esc(ex.unit||'reps')} ${esc(ex.suffix||'')}</div></div><div class="preworkout-actions"><button type="button" class="quiet-link" data-action="swap-exercise" data-pair="${i}" data-ex="${ei}">⇄ Swap</button><button type="button" class="quiet-link text-danger" data-action="drop-exercise" data-pair="${i}" data-ex="${ei}">✕ Drop</button></div></div>`).join('')}<div class="mt8"><button type="button" class="btn text" data-action="add-exercise" data-pair="${i}">＋ Add exercise</button></div></div>`).join('');
     const hasCustom = state.activeCustomPairs || (state.active && state.active.pairs);
     const focus=[...new Set(exercises.map(x=>x.muscle).filter(Boolean))].slice(0,6);
     const guide=readinessGuidance();const sore=(guide?.r?.groups||[]);const hitsSore=focus.filter(m=>sore.includes(leagueGroupFor(m))); 
@@ -2354,7 +2354,7 @@
         return `<div class="roadmap-ex-row ${isCurrent?'roadmap-active':''} ${isFinished?'roadmap-finished':''}">
           <div class="roadmap-ex-info">
             <strong class="roadmap-ex-name" style="${isFinished ? 'color:#94a3b8;' : ''}">${isFinished && exDone > 0 ? '✓ ' : ''}${esc(ex.name)}</strong>
-            <small class="roadmap-ex-meta" style="color:#64748b;">${ex.sets} sets · ${ex.min}–${ex.max} ${esc(ex.unit||'reps')}${isDumbbellExercise(ex)?' · per DB':''}</small>
+            <small class="roadmap-ex-meta" style="color:#cbd5e1;font-weight:700;">${ex.sets} sets · ${ex.min}–${ex.max} ${esc(ex.unit||'reps')}${isDumbbellExercise(ex)?' · per DB':''}</small>
           </div>
           <div class="roadmap-ex-right" style="display:flex; align-items:center; gap:8px;">
             <span class="roadmap-sets-count" style="font-size:12px; color:#cbd5e1; font-weight:600;">${exDone}/${totalSets} sets${exSkipped ? ` <small style="color:#94a3b8;">(${exSkipped} skp)</small>` : ''}</span>
@@ -2673,7 +2673,7 @@
                   </span>
                 </div>
                 <div style="font-size:13px; color:#cbd5e1;">
-                  ${p.exercises.map(e => esc(e.name)).join(' + ')}
+                  ${p.exercises.map(e => `<div style="margin:4px 0">${esc(e.name)} <strong style="color:#f5ede6">· ${e.sets} × ${e.min}–${e.max} ${esc(e.unit||'reps')}</strong></div>`).join('')}
                 </div>
               </div>
             `;
