@@ -236,6 +236,17 @@
           (!state.active.planId||state.active.planId==='pump'))widenTargets(state.active.pairs);
       profile().repTargets20261130v2=true;
     }
+    // Numbered owner rotation; keep history, stable IDs and active session intact.
+    if(profile().role==='admin'&&!profile().demo&&!profile().pumpRotation20261209&&!state.active){
+      profile().previousPumpRotation20261209=structuredClone(profile().plans.pump||PLAN);
+      profile().plans.pump=structuredClone(PLAN);
+      profile().pumpRotation20261209=true;
+      if(profile().planId==='pump'){
+        const last=[...(state.history||[])].reverse().find(x=>!x.isOneOff&&!x.isCircuit&&!x.isPartial&&(!x.planId||x.planId==='pump')&&Object.keys(PLAN).includes(x.session));
+        if(last){const codes=Object.keys(PLAN);state.next=codes[(codes.indexOf(last.session)+1)%codes.length];}
+        state.activeCustomPairs=null;
+      }
+    }
     selectedPlan=profile().planId;
     SESSION_ORDER=Object.keys(profile().plans[selectedPlan]||PLAN);
     if(!SESSION_ORDER.includes(state.next))state.next=SESSION_ORDER[0];
@@ -776,6 +787,7 @@
   }
 
   function lastSessionOf(id){return [...state.history].reverse().find(s=>s.session===id);}
+  function workoutNumber(id){return selectedPlan==='pump'&&/^[A-F]$/.test(id)?String(id.charCodeAt(0)-64):String(id);}
   function nextLetter(id){return SESSION_ORDER[(SESSION_ORDER.indexOf(id)+1)%SESSION_ORDER.length];}
   function planFor(id){
     if(state.active && (state.active.session === id || !id) && state.active.pairs){
@@ -1885,8 +1897,8 @@
       ` : `
         <div class="rr153-prep-start section"><button class="btn primary full" type="button" data-action="begin">${a?'Resume workout':'Begin workout'} <span aria-hidden="true">→</span></button><p>${a?`${completed} of ${totalTasks} sets completed${skipped ? ` (${skipped} skipped)` : ''}`:'Your workout timer starts when you begin'}</p></div>
       `}
-      ${card(`<div class="row"><h3>Session selection</h3><span class="label-tag">${esc(day)}</span></div>
-        ${a?`<div class="preworkout-active">${completed} of ${totalTasks} sets completed${skipped ? ` (${skipped} skipped)` : ''} · safe to resume</div>`:`<div class="session-choices">${SESSION_ORDER.map(id=>`<button type="button" class="${id===day?'chosen':''}" data-action="choose-session" data-id="${esc(id)}">${esc(id)} · ${esc(planFor(id).name||'Workout '+id)}</button>`).join('')}</div>`}`,'section')}
+      ${card(`<div class="row"><h3>Session selection</h3><span class="label-tag">${esc(workoutNumber(day))}</span></div>
+        ${a?`<div class="preworkout-active">${completed} of ${totalTasks} sets completed${skipped ? ` (${skipped} skipped)` : ''} · safe to resume</div>`:`<div class="session-choices">${SESSION_ORDER.map(id=>`<button type="button" class="${id===day?'chosen':''}" data-action="choose-session" data-id="${esc(id)}">${esc(planFor(id).name||'Workout '+workoutNumber(id))}</button>`).join('')}</div>`}`,'section')}
       ${card(`<div class="row"><h3>Session breakdown &amp; today's exercises</h3><span class="label-tag">${pairs.length} blocks</span></div><p class="subhead mb12">Need to drop or swap an exercise because you are away from home or lacking equipment? Edit today's routine below without altering your main plan.</p>${groups}${hasCustom?`<div class="mt16"><button type="button" class="btn outline full" data-action="reset-session-pairs">↺ Reset today's workout to default plan</button></div>`:''}`,'section')}
       <p class="rr153-prep-footer">Every working set counts. Your previous records appear when you begin.</p>`;
   }
