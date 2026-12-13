@@ -2650,7 +2650,7 @@
  const last=[...(state.history||[])].reverse().flatMap(s=>s.logs||[]).find(l=>l.exId===e.id&&!l.skipped&&l.finisherFormat!== 'emom'&&l.finisherFormat!=='amrap');
  const owned=profile().kettlebellInventory||[16];
  let weight=last?Number(last.weight)||0:e.load==='bodyweight'?0:e.equipment?.includes('kettlebell')?Number(owned[0]||16):e.load==='optional'?0:e.load==='single'?5:10;
- return {id:e.id,reps:e.unit==="seconds"?(format==="emom"?15:30):window.RepRivalRelease20261130.repsFor(e,format),weight};
+ return {id:e.id,reps:window.RepRivalRelease20261130.repsFor(e,format),weight,unit:e.unit||"reps"};
 }
 
   function generateFinisher(){
@@ -2671,10 +2671,12 @@
 
   function timedFinisherResults(logs){
     const timed=(logs||[]).filter(l=>l&&!l.skipped&&['emom','amrap'].includes(l.finisherFormat));
+    const unitOf=l=>l.unit||window.REPRIVAL_EXERCISE_LIBRARY?.byId?.[l.exId]?.unit||'reps';
     return [...new Set(timed.map(l=>l.finisherFormat))].map(format=>{
-      const sets=timed.filter(l=>l.finisherFormat===format), movements=new Map();
-      for(const l of sets){const id=l.exId||l.name,m=movements.get(id)||{name:l.name||id,reps:0};m.reps+=Number(l.reps)||0;movements.set(id,m);}
-      return card(`<h3>${esc(format.toUpperCase())} finisher results</h3><p class="subhead">${new Set(sets.map(l=>l.round)).size} rounds · ${sets.length} sets · <strong>${sets.reduce((n,l)=>n+(Number(l.reps)||0),0)} total reps</strong></p>${[...movements.values()].map(m=>`<div class="row mt12"><span>${esc(m.name)}</span><strong>${m.reps} reps</strong></div>`).join('')}`,'section');
+      const sets=timed.filter(l=>l.finisherFormat===format),movements=new Map();
+      let reps=0,seconds=0;
+      for(const l of sets){const id=l.exId||l.name,unit=unitOf(l),m=movements.get(id)||{name:l.name||id,amount:0,unit};m.amount+=Number(l.reps)||0;movements.set(id,m);if(unit==='seconds')seconds+=Number(l.reps)||0;else reps+=Number(l.reps)||0;}
+      return card('<h3>'+esc(format.toUpperCase())+' finisher results</h3><p class="subhead">'+new Set(sets.map(l=>l.round)).size+' rounds · '+reps+' total reps'+(seconds?' · '+seconds+' seconds held':'')+'</p>'+[...movements.values()].map(m=>'<div class="row mt12"><span>'+esc(m.name)+'</span><strong>'+m.amount+' '+m.unit+'</strong></div>').join(''),'section');
     }).join('');
   }
   function timedRoundAvailable(t,now=Date.now()){
@@ -2691,9 +2693,9 @@
    if(t.completed)return `<section class="card section mt16"><h3>Timed finisher logged</h3><p class="subhead">${esc(t.format.toUpperCase())} · ${t.completedRounds||0} rounds recorded. Save your workout below.</p></section>${timedFinisherResults(a.logs)}`;
    const elapsed=Math.max(0,Math.floor((Date.now()-t.startedAt)/1000)),remaining=Math.max(0,t.duration*60-elapsed),clock=`${String(Math.floor(remaining/60)).padStart(2,'0')}:${String(remaining%60).padStart(2,'0')}`;
    const rounds=Number(t.completedRounds)||0;
-   return `<section id="timedFinisherPanel" class="card section stack mt16 rr-finisher-card"><div style="position:sticky;top:0;z-index:2;background:#202124;padding:12px;border-radius:12px;text-align:center"><h3>${esc(t.format.toUpperCase())} · ${esc(t.theme)}</h3><div class="rr-finisher-clock" id="finisherCountdown" role="timer">${clock}</div><p id="finisherMinute" class="subhead">${t.format==='emom'?`Minute ${Math.min(t.duration,Math.floor(elapsed/60)+1)} of ${t.duration}`:'Time remaining'}</p><strong>${rounds} rounds logged · ${t.exercises.reduce((n,e)=>n+Number(e.reps)*rounds,0)} total reps</strong></div>
+   return `<section id="timedFinisherPanel" class="card section stack mt16 rr-finisher-card"><div style="position:sticky;top:0;z-index:2;background:#202124;padding:12px;border-radius:12px;text-align:center"><h3>${esc(t.format.toUpperCase())} · ${esc(t.theme)}</h3><div class="rr-finisher-clock" id="finisherCountdown" role="timer">${clock}</div><p id="finisherMinute" class="subhead">${t.format==='emom'?`Minute ${Math.min(t.duration,Math.floor(elapsed/60)+1)} of ${t.duration}`:'Time remaining'}</p><strong>${rounds} rounds logged · ${t.exercises.filter(e=>e.unit!=="seconds").reduce((n,e)=>n+Number(e.reps)*rounds,0)} total reps${t.exercises.some(e=>e.unit==="seconds")?" · "+t.exercises.filter(e=>e.unit==="seconds").reduce((n,e)=>n+Number(e.reps)*rounds,0)+" seconds held":""}</strong></div>
    <p class="subhead">${t.format==='emom'?'Complete all movements each minute, tap Round complete, then rest until the next minute.':'Complete all movements, tap Round complete, then start the next round.'}</p>
-   ${t.exercises.map(entry=>{const e=window.REPRIVAL_EXERCISE_LIBRARY.byId[entry.id];return `<p>${esc(e?.name||entry.id)} · <strong>${entry.reps} reps</strong> ${entry.weight>0?'at '+entry.weight+' kg':''} <span class="muted">· ${entry.reps*rounds} total</span></p>`}).join('')}
+   ${t.exercises.map(entry=>{const e=window.REPRIVAL_EXERCISE_LIBRARY.byId[entry.id];return `<p>${esc(e?.name||entry.id)} · <strong>${entry.reps} ${esc(e?.unit||"reps")}</strong> ${entry.weight>0?'at '+entry.weight+' kg':''} <span class="muted">· ${entry.reps*rounds} total</span></p>`}).join('')}
    <button id="finisherRoundButton" type="button" class="btn primary full" style="min-height:64px;font-size:18px" data-action="finisher-round-complete" ${timedRoundAvailable(t)?'':'disabled'}>✓ Round complete</button>
    <p id="finisherRoundStatus" class="fineprint" aria-live="polite"></p>
    <button type="button" class="btn outline full" data-action="finisher-log-timed">Finish & view totals</button></section>`;
@@ -2751,7 +2753,7 @@
  const f=state.active?.finisherDraft;
  if(!f||state.active?.finisherAdded)return;
  const el=e.target;
- if(el.id==='finisherFormat'){f.format=el.value;generateFinisher();}
+ if(el.id==='finisherFormat'){f.format=el.value;f.duration=f.format==='amrap'?10:5;generateFinisher();}
  else if(el.id==='finisherTheme'){f.theme=el.value;generateFinisher();}
  else if(el.id==='finisherCount'){f.count=Math.max(1,Math.min(2,Number(el.value)||1));generateFinisher();}
  else if(el.id==='finisherRounds'){f.rounds=Math.max(2,Math.min(3,Number(el.value)||2));}
@@ -5672,7 +5674,8 @@
  }
  if(action==='finisher-start'&&!a.finisherAdded){
    if(!f.exercises?.length)return;
-   if(f.format==='sets'){
+    if(f.format==='emom'){const seconds=f.exercises.reduce((n,e)=>n+(e.unit==='seconds'?Number(e.reps):Number(e.reps)*(/rollout|lunge|row|thruster|burpee/.test(e.id)?3:2)),0)+8;if(seconds>50){showToast('EMOM target is too long. Reduce reps or hold duration to leave recovery.');return;}}
+    if(f.format==='sets'){
      const oldLength=buildTasks(a.session).length;
      for(let i=0;i<f.exercises.length;i+=2){
        a.pairs.push({id:'FIN'+(i/2+1),restMin:60,restMax:90,
@@ -5695,7 +5698,7 @@
    const round=(Number(t.completedRounds)||0)+1,when=new Date(now).toISOString();
    for(const entry of t.exercises){
      const ex=lib.byId[entry.id];if(!ex)continue;
-     a.logs.push({exId:ex.id,name:ex.name,muscle:ex.muscle,weight:entry.weight,reps:entry.reps,rir:3,load:ex.load,pair:'FIN-TIMED',round,loggedAt:when,isFinisher:true,finisherFormat:t.format});
+     a.logs.push({exId:ex.id,name:ex.name,muscle:ex.muscle,weight:entry.weight,reps:entry.reps,unit:ex.unit||"reps",...(ex.unit==="seconds"?{durationSeconds:entry.reps}:{}),rir:3,load:ex.load,pair:'FIN-TIMED',round,loggedAt:when,isFinisher:true,finisherFormat:t.format});
    }
    t.completedRounds=round;t.lastRoundAt=now;
    if(t.format==='emom')t.lastLoggedMinute=Math.floor(Math.max(0,now-t.startedAt)/60000);
