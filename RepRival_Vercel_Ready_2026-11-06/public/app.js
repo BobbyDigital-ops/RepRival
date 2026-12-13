@@ -839,7 +839,7 @@
   function scoreLabel(log){
     if(!log) return '';
     if(log.skipped) return 'Skipped';
-    if(log.load==='bodyweight'||(log.load==='optional'&&!log.weight)) return `${log.reps} reps`;
+    if(log.load==='bodyweight'||(log.load==='optional'&&!log.weight)) return `${log.reps} ${log.unit==='seconds'||window.REPRIVAL_EXERCISE_LIBRARY?.byId?.[log.exId]?.unit==='seconds'?'seconds'+(log.exId==='side_plank'?' per side':''):'reps'}`;
     const w = Number(log.weight);
     if(w === 0) return `0 kg (BW) × ${log.reps}`;
     const libEx = window.REPRIVAL_EXERCISE_LIBRARY?.byId?.[log.exId];
@@ -2458,7 +2458,7 @@
               ` : ''}
             </div>
             <div class="field stepper-field" style="margin:0;">
-              <label style="font-size:10px; color:#aaa8a5; margin-bottom:6px; display:block; text-transform:uppercase; letter-spacing:0.8px; font-weight:800;">Actual ${esc(ex.unit||'reps')}</label>
+              <label style="font-size:10px; color:#aaa8a5; margin-bottom:6px; display:block; text-transform:uppercase; letter-spacing:0.8px; font-weight:800;">Actual ${esc(ex.unit||'reps')}${ex.id==='side_plank'?' per side':''}</label>
               <div style="display:flex; align-items:center; gap:6px;">
                 <button type="button" class="btn primary btn-step rr-stepper-minus" data-action="step-reps" data-index="${idx}" data-dir="-1" style="width:48px; height:52px; padding:0; font-size:24px; font-weight:900; background:#222529; border-color:#3a3f47; color:#f2ede8;">−</button>
                 <input name="reps-${idx}" type="number" inputmode="numeric" min="1" max="99" value="${esc(resolved.reps)}" class="input rr-reps-input" style="flex:1; text-align:center; padding:8px 2px; font-size:22px; font-weight:900; height:52px; color:#fff; background:#0d1117; border:2px solid #3a3f47; border-radius:10px;">
@@ -2644,7 +2644,7 @@
  const last=[...(state.history||[])].reverse().flatMap(s=>s.logs||[]).find(l=>l.exId===e.id&&!l.skipped&&l.finisherFormat!== 'emom'&&l.finisherFormat!=='amrap');
  const owned=profile().kettlebellInventory||[16];
  let weight=last?Number(last.weight)||0:e.load==='bodyweight'?0:e.equipment?.includes('kettlebell')?Number(owned[0]||16):e.load==='optional'?0:e.load==='single'?5:10;
- return {id:e.id,reps:window.RepRivalRelease20261130.repsFor(e,format),weight};
+ return {id:e.id,reps:e.unit==="seconds"?(format==="emom"?15:30):window.RepRivalRelease20261130.repsFor(e,format),weight};
 }
 
   function generateFinisher(){
@@ -2727,7 +2727,7 @@
         <button type="button" class="btn text rr-finisher-swap" data-action="finisher-swap" data-index="${i}">↻ Swap</button></div>
         <label class="rr-finisher-movement-picker"><span>MOVEMENT</span><select class="input" data-finisher-exercise="${i}">${pool.map(p=>`<option value="${esc(p.id)}" ${p.id===entry.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
         <div class="rr-finisher-fields">
-          <label><span>REPS</span><input class="input" type="number" min="1" max="99" inputmode="numeric" data-finisher-reps="${i}" value="${entry.reps}"></label>
+          <label><span>${ex?.unit==="seconds"?(ex.id==="side_plank"?"SECONDS PER SIDE":"SECONDS"):"REPS"}</span><input class="input" type="number" min="1" max="99" inputmode="numeric" data-finisher-reps="${i}" value="${entry.reps}"></label>
           <label><span>WEIGHT · ${weightUnit}</span><input class="input" type="number" min="0" max="300" step="0.5" inputmode="decimal" data-finisher-weight="${i}" value="${entry.weight}" ${ex?.load==='bodyweight'?'disabled':''}></label>
         </div>
       </article>`;
@@ -2773,7 +2773,7 @@
     const skippedLogs = allLogs.filter(l => l.skipped);
     const doneCount = completedLogs.length;
     const durMinutes = Math.max(1, Math.round((Date.now() - new Date(a.startedAt).getTime()) / 60000));
-    const totalReps = completedLogs.reduce((acc, l) => acc + (Number(l.reps) || 0), 0);
+    const totalReps = completedLogs.reduce((acc,l)=>acc+(l.unit==='seconds'||window.REPRIVAL_EXERCISE_LIBRARY?.byId?.[l.exId]?.unit==='seconds'?0:Number(l.reps)||0),0);
     const totalVol = completedLogs.reduce((acc, l) => acc + setVolume(l), 0);
     const prs = [];
     completedLogs.forEach(l => {
@@ -5398,6 +5398,8 @@
             muscle: ex.muscle,
             weight,
             reps,
+            unit:ex.unit||"reps",
+            ...(ex.unit==="seconds"?{durationSeconds:reps,perSide:ex.id==="side_plank"}:{}),
             rir,
             load: ex.load,
             pair: t.pair.id,
