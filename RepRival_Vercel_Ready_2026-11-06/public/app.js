@@ -1907,8 +1907,10 @@
   function startWorkout(){
     if(!state.active){
       const session = planFor(state.next);
-      const pairs = state.activeCustomPairs || structuredClone(session.pairs);
-      state.active={session:state.next,planId:selectedPlan,planVersion:state.settings.planVersion||0,taskIndex:0,logs:[],startedAt:new Date().toISOString(),stage:'lift',restUntil:null,restNote:'',restSeconds:0,pairs,accumulatedTime:0,lastStartTime:Date.now()};
+      const pairs = structuredClone(state.activeCustomPairs || session.pairs);
+      const recovery=selectedPlan==='pump'&&Number(profile().seasonRecoveryUntil)>seasonWorkouts().length;
+      if(recovery)for(const p of pairs)for(const ex of p.exercises)ex.sets=Math.max(1,ex.sets-1);
+      state.active={session:state.next,seasonRecovery:recovery,planId:selectedPlan,planVersion:state.settings.planVersion||0,taskIndex:0,logs:[],startedAt:new Date().toISOString(),stage:'lift',restUntil:null,restNote:'',restSeconds:0,pairs,accumulatedTime:0,lastStartTime:Date.now()};
       state.activeCustomPairs = null;
       save();
     } else if(!state.active.lastStartTime){
@@ -2138,6 +2140,7 @@
     const current=body?0:findConservativeAvailableLoad(previous?.weight??available[0]??0,available);
     const reps=Number(previous?.reps)||ex.min;
     const result=(weight,reps,reason,hasOverload=false)=>({weight,reps,reason,hasOverload,label:hasOverload?'Progress':''});
+    if(state.active?.seasonRecovery){const lower=available.filter(w=>w<current&&w>0).at(-1);return result(body?0:(lower&&lower>=current*.8?lower:current),Math.min(reps,ex.min),'Recovery rotation — leave 3–4 reps in reserve');}
     if(!previous||previous.skipped)return result(current,ex.min,'First benchmark');
     if(activeExLogs.some(l=>l&&!l.skipped))return result(current,reps,'Maintain within this workout; adjust for fatigue');
     const sessions=[...(state.history||[])].reverse().map(h=>(h.logs||[]).filter(l=>l&&sameExercise(l,ex.id)&&!l.isFinisher&&!l.finisherFormat)).filter(ls=>ls.length).slice(0,5);
@@ -2148,12 +2151,13 @@
     const rir=previous.rir==null?null:Number(previous.rir);
     if(timed)return result(0,Math.min(ex.max,reps+5),'Build controlled hold duration',rir>=2&&reps<ex.max);
     if(rir==null||rir<2)return result(current,reps,'Maintain — insufficient reserve for a confident increase');
+    if(sessions.length>=3){const recent=sessions.slice(0,3).map(ls=>Math.max(0,...ls.filter(l=>!l.skipped).map(score)));if(recent[0]<recent[1]*.97&&recent[1]<recent[2]*.97)return result(current,reps,'Maintain — repeated performance decline');}
     if(valid.length&&valid.some(l=>Number(l.reps)<ex.min))return result(current,reps,'Maintain until all working sets meet the minimum');
     if(ready&&!body){
       const next=stepLoad(current,1,ex),jump=current>0?(next/current-1):1;
       const ceiling=/lateral|rear_fly|front_raise/.test(ex.id)?20:ex.max;
       if(next>current&&jump>0.15&&Math.min(...valid.map(l=>Number(l.reps)))<ceiling)return result(current,Math.min(ceiling,reps+1),'Large weight jump — build controlled reps first',reps<ceiling);
-      if(next>current&&jump<=0.30)return result(next,ex.min,'All working sets reached target with reserve',true);
+      if(next>current&&(jump<=0.30||(jump<=0.35&&Math.min(...valid.map(l=>Number(l.reps)))>=ceiling&&ceiling>ex.max)))return result(next,ex.min,'All working sets reached target with reserve',true);
       return result(current,reps,'Equipment increment too large or maximum available load reached');
     }
     if(reps<ex.max)return result(current,reps+1,'Add one controlled repetition',true);
@@ -2217,6 +2221,7 @@
       baseWeight = availableLoads[0] || '';
     }
 
+    if(activeSession?.seasonRecovery&&!prevRoundLog){const recoveryRec=recommend(ex,baselineLog,[]);baseWeight=recoveryRec.weight;baseReps=recoveryRec.reps;}
     const logged = activeSession?.logs?.[idx];
     const weight = manualWeight !== undefined ? manualWeight : (logged?.weight !== undefined ? logged.weight : baseWeight);
     const reps = manualReps !== undefined ? manualReps : (logged?.reps !== undefined ? logged.reps : baseReps);
@@ -2680,7 +2685,7 @@
     return !t.lastRoundAt||now-t.lastRoundAt>=1200;
   }
   function finisherView(){
- const a=state.active;if(!a||a.isOneOff||a.planId!=='pump')return '';
+ const a=state.active;if(!a||a.isOneOff||a.seasonRecovery||a.planId!=='pump')return '';
  if(a.timedFinisher){
    const t=a.timedFinisher;
    if(t.completed)return `<section class="card section mt16"><h3>Timed finisher logged</h3><p class="subhead">${esc(t.format.toUpperCase())} · ${t.completedRounds||0} rounds recorded. Save your workout below.</p></section>${timedFinisherResults(a.logs)}`;
@@ -3546,18 +3551,18 @@
   function movementFamily(id){
     const k=canonicalExercise(id);
     const groups={
-      'Chest press':/^(low_incline_db_press|incline_db_press_high|flat_db_bench_press|db_neutral_press|db_floor_press|kb_floor_press|kb_chest_press|alternating_db_bench_press|kb_floor_chest_press)$/,
+      'Chest press':/^(low_incline_db_press|incline_db_press_high|flat_db_bench_press|db_neutral_press|db_floor_press|kb_floor_press|kb_chest_press|alternating_db_bench_press|db_alternating_press|kb_floor_chest_press)$/,
       'Close-grip press':/close_grip.*press/,
       'Chest fly':/pec_fly|incline_db_fly|floor.*fly/,
       'Shoulder press':/^(db_overhead_press|seated_db_press|arnold_press|kb_shoulder_press|kb_press|kb_z_press|single_arm_db_press)$/,
       'Push press':/push_press/,
-      'Hammer curl':/hammer_curl|kb_neutral.*curl/,
+      'Hammer curl':/hammer_curl|kb_neutral.*curl|kb_hammer_curl/,
       'Incline curl':/incline.*curl|preacher_style_curl/,
       'Biceps curl':/^(standing_db_curl|alternating_db_curl|kb_curl|db_curl)$/,
       'Lateral raise':/lateral_raise/,
       'Front raise':/front_raise/,
       'Rear delt raise':/rear_fly|reverse.*fly|rear_delt_fly/,
-      'Row':/^(single_arm_db_row|db_bent_over_row|chest_supported_db_row|single_arm_kb_row|kb_bent_row|standing_single_arm_db_row|hammer_grip_db_row|db_seal_row|kroc_db_row|meadows_db_row)$/,
+      'Row':/^(single_arm_db_row|db_bent_over_row|chest_supported_db_row|single_arm_kb_row|kb_bent_row|standing_single_arm_db_row|hammer_grip_db_row|hammer_db_row|db_seal_row|kroc_db_row|db_kroc_row|meadows_db_row)$/,
       'Deadlift':/^(db_deadlift|kb_deadlift)$/,
       'Sumo deadlift':/sumo_deadlift/,
       'Romanian deadlift':/^(db_romanian_deadlift|kb_romanian_deadlift|kb_rdl)$/,
@@ -3634,12 +3639,18 @@
   }
   function seasonDashboard(){
     const all=seasonWorkouts(),completed=Math.floor(all.length/24),n=all.length%24;
-    const current=all.slice(completed*24),stats=seasonStats(current),review=seasonReview(current);
+    const current=all.slice(completed*24),stats=seasonStats(current),review=seasonReview(all.slice(0,Math.floor(all.length/6)*6));
     const checkpoints=[6,12,18,24].filter(x=>current.length>=x).map(x=>({n:x,...seasonStats(current.slice(0,x))}));
+    const recoveryActive=Number(profile().seasonRecoveryUntil)>all.length;
+    const controls=profile().planId==='pump'&&!state.active?(recoveryActive?'<p class="subhead">Recovery rotation active · '+(profile().seasonRecoveryUntil-all.length)+' workouts remaining</p>'+btn('End recovery rotation','season-recovery-end','outline full'):review.level==='Recovery'?btn('Apply lighter six-workout rotation','season-recovery-start','outline full'):''):'';
+    const points=[{n:0,index:100},...checkpoints.filter(x=>x.index!=null)];
+    const min=Math.min(95,...points.map(x=>x.index)),max=Math.max(105,...points.map(x=>x.index));
+    const coords=points.map(p=>[12+p.n/24*276,90-(p.index-min)/(max-min)*78]);
+    const graph=points.length>1?'<svg viewBox="0 0 300 100" role="img" aria-label="Strength index by rotation"><path d="'+coords.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ')+'" stroke="#d97275" stroke-width="2.5" fill="none"/>'+coords.map(p=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="3" fill="#d97275"/>').join('')+'</svg>':'';
     const bars=stats.groups.map(g=>'<div class="row mt8"><span>'+esc(g.name)+'</span><strong>'+progressPercent(g.change)+'</strong></div><div style="height:6px;background:var(--edge);border-radius:5px"><div style="height:6px;width:'+Math.min(100,Math.abs(g.change)*4)+'%;background:'+(g.change<0?'#ee8d85':'#79bc98')+';border-radius:5px"></div></div>').join('');
     const archive=Array.from({length:completed},(_,i)=>{const a=seasonStats(all.slice(i*24,(i+1)*24));return '<div class="row mt8"><span>Season '+(i+1)+' · 24 workouts</span><strong>'+ (a.index==null?'No comparable data':fmt(a.index)+' index')+'</strong></div>';}).reverse().join('');
     const windows=[7,14,28].map(days=>{const h=all.filter(x=>Date.parse(x.endedAt||x.startedAt)>=Date.now()-days*86400000),st=seasonStats(h);return '<div class="row mt8"><span>'+days+' days · '+h.length+' workouts</span><strong>'+st.sets+' sets · '+st.pbs+' PBs</strong></div>';}).join('');
-    return card('<div class="eyebrow">TRAINING SEASON '+(completed+1)+'</div><h2 class="mt8">'+n+' / 24 workouts</h2>'+bar(n,24)+'<p class="subhead">Four six-workout rotations. Missed days do not reset your progress.</p><div class="row mt16"><div><small>Strength Index</small><h2>'+(stats.index==null?'—':fmt(stats.index))+'</h2></div><div><small>Working sets</small><h2>'+stats.sets+'</h2></div><div><small>PBs</small><h2>'+stats.pbs+'</h2></div></div><p class="fineprint">100 = initial comparable performance. '+stats.count+' repeated movement families; '+(stats.count<3?'provisional / insufficient data':'median change')+'. Measures strength, not muscle size.</p><h3 class="mt16">Rotation review · '+esc(review.level)+'</h3><p class="subhead">'+esc(review.reason)+'</p><h3 class="mt16">Performance by muscle</h3>'+(bars||'<p class="subhead">Repeat comparable loaded movements to establish a trend.</p>')+'<h3 class="mt16">Weekly / fortnightly / monthly</h3>'+windows+(checkpoints.length?'<h3 class="mt16">Rotation checkpoints</h3>'+checkpoints.map(c=>'<div class="row"><span>Workout '+c.n+'</span><strong>'+(c.index==null?'—':fmt(c.index))+'</strong></div>').join(''):'')+(archive?'<details class="mt16"><summary>Completed seasons ('+completed+')</summary>'+archive+'</details>':''),'section');
+    return card('<div class="eyebrow">TRAINING SEASON '+(completed+1)+'</div><h2 class="mt8">'+n+' / 24 workouts</h2>'+bar(n,24)+'<p class="subhead">Four six-workout rotations. Missed days do not reset your progress.</p><div class="row mt16"><div><small>Strength Index</small><h2>'+(stats.index==null?'—':fmt(stats.index))+'</h2></div><div><small>Working sets</small><h2>'+stats.sets+'</h2></div><div><small>PBs</small><h2>'+stats.pbs+'</h2></div></div><p class="fineprint">100 = initial comparable performance. '+stats.count+' repeated movement families; '+(stats.count<3?'provisional / insufficient data':'median change')+'. Measures strength, not muscle size.</p><h3 class="mt16">Rotation review · '+esc(review.level)+'</h3><p class="subhead">'+esc(review.reason)+'</p>'+controls+graph+'<h3 class="mt16">Performance by muscle</h3>'+(bars||'<p class="subhead">Repeat comparable loaded movements to establish a trend.</p>')+'<h3 class="mt16">Weekly / fortnightly / monthly</h3>'+windows+(checkpoints.length?'<h3 class="mt16">Rotation checkpoints</h3>'+checkpoints.map(c=>'<div class="row"><span>Workout '+c.n+'</span><strong>'+(c.index==null?'—':fmt(c.index))+'</strong></div>').join(''):'')+(archive?'<details class="mt16"><summary>Completed seasons ('+completed+')</summary>'+archive+'</details>':''),'section');
   }
 
   function progressOverview(){
@@ -3711,7 +3722,8 @@
     return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(m.name)}: ${data.length} session${data.length===1?'':'s'} in selected history period"><path d="M8 46H152" stroke="#765c50" stroke-opacity=".4" stroke-dasharray="3 5" />${xy.length>1?`<path d="${path}" stroke="#f08364" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>`:''}${xy.map((p,i)=>`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${i===xy.length-1?3.2:2}" fill="#ffa18a" />`).join('')}</svg>`;
   }
   function movementTrendTiles(data,period,chosen){
-    return `<div class="rr164-trend-grid" aria-label="Charts for recently trained and pinned movements">${data.selected.map(m=>{
+    const grouped=new Map();for(const m of data.selected){const key=movementFamily(m.id),list=grouped.get(key)||[];list.push(m);grouped.set(key,list);}
+    return `<div aria-label="Charts grouped by movement family">${[...grouped].map(([family,members])=>`<section class="mt12"><h3>${esc(family)}</h3><div class="rr164-trend-grid">${members.map(m=>{
       const series=periodTrendSeries(m,period),first=series[0],last=series.at(-1),pct=first&&last&&series.length>=2&&first.performance>0?(last.performance/first.performance-1)*100:null;
       const recent=data.recent.has(m.id),pinned=data.pinned.has(m.id);
       return `<button type="button" class="rr164-trend-tile ${chosen?.id===m.id?'selected':''}" data-action="trend-spotlight" data-id="${esc(m.id)}" aria-pressed="${chosen?.id===m.id}">
@@ -3720,7 +3732,7 @@
         ${movementSparkline(series,m)}
         <div class="rr164-tile-bottom"><b class="${pct!=null&&pct<0?'rr163-negative':''}">${progressPercent(pct)}</b><span>${series.length} session${series.length===1?'':'s'}</span></div>
       </button>`;
-    }).join('')}</div>`;
+    }).join('')}</div></section>`).join('')}</div>`;
   }
   function movementSpotlight(m,period,pinned){
     const series=periodTrendSeries(m,period),all=comparableSessions(m),first=series[0],last=series.at(-1);
@@ -5626,6 +5638,7 @@
     const muscle=e.target.closest('[data-muscle]');if(muscle){state.settings.selectedMuscle=muscle.dataset.muscle;page='muscle-detail';render();return;}
     const el=e.target.closest('[data-action]');if(!el)return;
     const action=el.dataset.action;
+    if(action==='season-recovery-start'||action==='season-recovery-end'){if(state.active)return;profile().seasonRecoveryUntil=action==='season-recovery-start'?seasonWorkouts().length+6:0;save();render();return;}
     if(action==='add-session-round'&&state.active&&!state.active.isCircuit){
       const a=state.active,pair=a.pairs[Number(el.dataset.pair)];
       if(!pair){showToast('Could not find this block');return;}
