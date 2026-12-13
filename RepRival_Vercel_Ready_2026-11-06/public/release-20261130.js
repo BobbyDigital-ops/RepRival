@@ -93,26 +93,32 @@
   };
   const normaliseMuscle=m=>m==='Front delts'?'Side delts':m;
   const whitelist={sets:new Set(["low_incline_db_press","incline_db_press_high","db_neutral_press","db_close_grip_press","flat_db_pec_fly","incline_db_fly","inverted_row_neutral","single_arm_db_row","db_bent_over_row","db_pullover","db_shrug","kb_high_pull","db_renegade_row","chest_supported_rear_fly","standing_rear_fly","db_overhead_press","seated_db_press","arnold_press","db_lateral_raise","seated_lateral_raise","db_front_raise","db_upright_row","kb_front_raise","standing_db_high_pull","db_push_press","db_floor_to_overhead","incline_db_curl","standing_db_curl","alternating_db_curl","hammer_curl","cross_body_hammer_curl","preacher_style_curl","zottman_curl","lying_db_triceps_extension","overhead_db_triceps_extension","db_kickback","bench_dip","goblet_squat","kb_sumo_squat","db_sumo_squat","reverse_lunge","forward_lunge","db_side_lunge","db_thruster","kb_single_leg_rdl","db_romanian_deadlift","single_leg_db_rdl","db_calf_raise","kb_swing","db_sumo_deadlift","db_clean","kb_russian_twist","kneeling_ab_rollout","dead_bug","bicycle_crunch","decline_sit_up","leg_raise","kb_halo","db_woodchop","db_russian_twist","kb_figure_eight","plank_shoulder_tap","burpee","star_jump","plank","side_plank"]),emom:new Set(["db_bent_over_row","db_shrug","standing_rear_fly","db_overhead_press","db_lateral_raise","db_front_raise","kb_front_raise","db_push_press","standing_db_curl","alternating_db_curl","hammer_curl","cross_body_hammer_curl","overhead_db_triceps_extension","goblet_squat","kb_sumo_squat","db_sumo_squat","reverse_lunge","db_thruster","db_calf_raise","kb_swing","kb_russian_twist","kneeling_ab_rollout","bicycle_crunch","leg_raise","kb_halo","db_russian_twist","kb_figure_eight","plank_shoulder_tap","burpee","star_jump"]),amrap:new Set(["db_bent_over_row","db_shrug","standing_rear_fly","db_overhead_press","db_lateral_raise","db_front_raise","kb_front_raise","db_push_press","standing_db_curl","alternating_db_curl","hammer_curl","cross_body_hammer_curl","overhead_db_triceps_extension","goblet_squat","kb_sumo_squat","db_sumo_squat","reverse_lunge","db_thruster","db_calf_raise","kb_swing","kb_russian_twist","kneeling_ab_rollout","bicycle_crunch","leg_raise","kb_halo","db_russian_twist","kb_figure_eight","plank_shoulder_tap","burpee","star_jump","inverted_row_neutral","db_renegade_row","db_kickback","forward_lunge","db_sumo_deadlift","db_woodchop"])};
+  whitelist.emom.add("plank");whitelist.amrap.delete("db_woodchop");
   const candidates=(format,owned=[])=>lib.entries.filter(e=>whitelist[format]?.has(e.id)&&lib.compatible(e,owned));
   const repsFor=(e,format)=>{
     const id=e.id;
+    if(e.unit==='seconds')return format==='emom'?12:30;
+    if(format==='sets')return Math.max(1,Math.min(e.max||15,Math.max(e.min||8,10)));
     if(/burpee/.test(id))return format==='emom'?3:5;
     if(/thruster|push_press|clean_press|floor_to_overhead/.test(id))return format==='emom'?4:7;
     if(/rollout/.test(id))return format==='emom'?4:8;
     if(/swing/.test(id))return format==='emom'?8:12;
     if(/halo/.test(id))return format==='emom'?6:10;
-    if(/star_jump|jumping_jack|high_knees|mountain_climbers/.test(id))return format==='emom'?12:20;
-    if(/figure_eight|around_world|twist/.test(id))return format==='emom'?8:12;
+    if(/star_jump|jumping_jack|high_knees|mountain_climbers/.test(id))return format==='emom'?8:15;
+    if(/figure_eight|around_world|twist/.test(id))return format==='emom'?6:12;
     if(/deadlift|squat|lunge/.test(id))return format==='emom'?6:10;
     if(/row/.test(id))return format==='emom'?6:10;
-    return format==='emom'?6:10;
+    return format==='emom'?5:10;
   };
   const category=e=>/curl|extension|dip/.test(e.id)?'arms':/deadlift|rdl|swing/.test(e.id)?'hinge':/squat|lunge|burpee/.test(e.id)?'legs':/press|push_up/.test(e.id)?'press':/row|shrug/.test(e.id)?'pull':e.muscle==='Core'?'core':e.muscle;
+  const benchAngle=e=>!e.equipment?.includes('bench')?null:/incline_db_press_high|seated_db_press|seated_lateral_raise|arnold_press/.test(e.id)?'upright':/incline|preacher_style|chest_supported/.test(e.id)?'incline':'flat';
   function select({format='sets',theme='pump',owned=[],used=[],previous=[],focus=[],coverage={},count=3}={}){
     const pool=candidates(format,owned).filter(e=>!used.includes(e.id));
     const avoid=new Set(previous), selected=[],patterns=new Set();
     for(let i=0;i<count;i++){
       let options=pool.filter(e=>!selected.some(x=>x.id===e.id));
+      if(format==='sets'&&i%2===1){const angle=benchAngle(selected.at(-1));if(angle)options=options.filter(e=>!benchAngle(e)||benchAngle(e)===angle);}
+      if(format==='emom')options=options.filter(e=>!selected.some(x=>x.unit==='seconds')||e.unit!=='seconds');
       const novel=options.filter(e=>!avoid.has(e.id));if(novel.length>=count-i)options=novel;
       const distinct=options.filter(e=>!patterns.has(category(e)));if(distinct.length>=count-i)options=distinct;
       const target=format==='sets'&&i%2===0?focus:(format==='sets'&&i%2===1?Object.keys(coverage).sort((a,b)=>(coverage[a]||0)-(coverage[b]||0)).slice(0,4):desired[theme]||desired.full);
