@@ -241,6 +241,7 @@
       profile().previousPumpRotation20261213=structuredClone(profile().plans.pump||PLAN);
       profile().plans.pump=structuredClone(PLAN);
       profile().seasonRotation20261213=true;
+      profile().seasonStart20261213=Date.now();
       profile().pumpRotation20261209=true;
       if(profile().planId==='pump'){
         const last=[...(state.history||[])].reverse().find(x=>!x.isOneOff&&!x.isCircuit&&!x.isPartial&&(!x.planId||x.planId==='pump')&&Object.keys(PLAN).includes(x.session));
@@ -3540,6 +3541,107 @@
       <p class="rr163-metric-note">${all.length===1?'Only one weigh-in so far; log another to draw a trend. ':''}BMI is a height/weight screening metric; it does not measure body fat or muscle mass.</p>
     </section>`;
   }
+
+  // Movement families are presentation groups; exercise identity and load conventions stay intact.
+  function movementFamily(id){
+    const k=canonicalExercise(id);
+    const groups={
+      'Chest press':/^(low_incline_db_press|incline_db_press_high|flat_db_bench_press|db_neutral_press|db_floor_press|kb_floor_press|kb_chest_press|alternating_db_bench_press|kb_floor_chest_press)$/,
+      'Close-grip press':/close_grip.*press/,
+      'Chest fly':/pec_fly|incline_db_fly|floor.*fly/,
+      'Shoulder press':/^(db_overhead_press|seated_db_press|arnold_press|kb_shoulder_press|kb_press|kb_z_press|single_arm_db_press)$/,
+      'Push press':/push_press/,
+      'Hammer curl':/hammer_curl|kb_neutral.*curl/,
+      'Incline curl':/incline.*curl|preacher_style_curl/,
+      'Biceps curl':/^(standing_db_curl|alternating_db_curl|kb_curl|db_curl)$/,
+      'Lateral raise':/lateral_raise/,
+      'Front raise':/front_raise/,
+      'Rear delt raise':/rear_fly|reverse.*fly|rear_delt_fly/,
+      'Row':/^(single_arm_db_row|db_bent_over_row|chest_supported_db_row|single_arm_kb_row|kb_bent_row|standing_single_arm_db_row|hammer_grip_db_row|db_seal_row|kroc_db_row|meadows_db_row)$/,
+      'Deadlift':/^(db_deadlift|kb_deadlift)$/,
+      'Sumo deadlift':/sumo_deadlift/,
+      'Romanian deadlift':/^(db_romanian_deadlift|kb_romanian_deadlift|kb_rdl)$/,
+      'Single-leg Romanian deadlift':/single_leg.*rdl|single_leg.*romanian/,
+      'Squat':/^(goblet_squat|kb_goblet_squat|db_front_squat|kb_front_rack_squat)$/,
+      'Sumo squat':/sumo_squat/,
+      'Shrug':/shrug/,
+      'Calf raise':/^(db_calf_raise|kb_calf_raise|kb_standing_calf_raise)$/,
+      'Russian twist':/russian_twist/,
+      'Woodchopper':/woodchop/,
+      'Overhead triceps extension':/overhead.*triceps_extension/,
+      'Lying triceps extension':/lying.*triceps_extension|skullcrusher/,
+      'Ab rollout':/^(ab_rollout|kneeling_ab_rollout)$/,
+      'High pull':/high_pull/
+    };
+    for(const [label,pattern] of Object.entries(groups))if(pattern.test(k))return label;
+    return window.REPRIVAL_EXERCISE_LIBRARY?.byId?.[k]?.name||k;
+  }
+  function familyRecords(){
+    const groups=new Map();
+    for(const l of Object.values(bestByExercise(allLogs()))){
+      const family=movementFamily(l.exId||l.name),arr=groups.get(family)||[];
+      arr.push(l);groups.set(family,arr);
+    }
+    return [...groups].sort((a,b)=>a[0].localeCompare(b[0]));
+  }
+  function seasonWorkouts(){
+    const start=Number(profile().seasonStart20261213)||Date.parse('2026-12-13T00:00:00Z');
+    return (state.history||[]).filter(h=>!h.isOneOff&&!h.isCircuit&&!h.isHoliday&&!h.isPartial&&(!h.planId||h.planId==='pump')&&['A','B','C','D','E','F'].includes(h.session)&&Date.parse(h.endedAt||h.startedAt)>=start).sort((a,b)=>Date.parse(a.endedAt||a.startedAt)-Date.parse(b.endedAt||b.startedAt));
+  }
+  function seasonStats(history){
+    const variants=new Map();let sets=0,reps=0,seconds=0;
+    for(const h of history){
+      const best=new Map();
+      for(const l of h.logs||[]){
+        if(!l||l.skipped||l.isFinisher||l.finisherFormat||Number(l.reps)<=0)continue;
+        sets++;
+        const ex=window.REPRIVAL_EXERCISE_LIBRARY?.byId?.[canonicalExercise(l.exId)];
+        if(l.unit==='seconds'||ex?.unit==='seconds'){seconds+=Number(l.reps);continue;}
+        reps+=Number(l.reps);
+        // Strength index uses comparable loaded working sets only, not tonnage or conditioning.
+        if(Number(l.weight)<=0||l.load==='bodyweight'||Number(l.reps)>20)continue;
+        const key=canonicalExercise(l.exId)+'|'+l.load, v=Number(l.weight)*(1+Number(l.reps)/30);
+        if(!best.has(key)||best.get(key).v<v)best.set(key,{v,muscle:l.muscle,family:movementFamily(l.exId)});
+      }
+      for(const [key,b] of best){const a=variants.get(key)||[];a.push(b);variants.set(key,a);}
+    }
+    const fam=new Map(),muscles=new Map();
+    for(const a of variants.values()){
+      if(a.length<2)continue;
+      const first=a[0],last=a.at(-1),pct=100*(last.v/first.v-1),f=fam.get(first.family)||[];
+      f.push(pct);fam.set(first.family,f);
+      const m=muscles.get(first.muscle)||[];m.push(pct);muscles.set(first.muscle,m);
+    }
+    const mean=a=>a.reduce((n,v)=>n+v,0)/a.length;
+    const median=a=>{const v=[...a].sort((a,b)=>a-b);return v.length?(v[Math.floor((v.length-1)/2)]+v[Math.floor(v.length/2)])/2:null};
+    const values=[...fam.values()].map(mean);
+    return {index:values.length?100+median(values):null,count:values.length,groups:[...muscles].map(([name,a])=>({name,change:median(a),count:a.length})),sets,reps,seconds,pbs:history.reduce((n,h)=>n+(h.prs||[]).length,0)};
+  }
+  function seasonReview(history){
+    const recent=history.slice(-6),prior=history.slice(-12,-6);
+    const eligible=recent.flatMap(h=>(h.logs||[]).filter(l=>l&&!l.skipped&&!l.isFinisher&&!l.finisherFormat));
+    const efforts=eligible.filter(l=>l.rir!=null);
+    const hard=recent.filter(h=>h.feeling==='tough').length;
+    const misses=eligible.filter(l=>l.targetAchieved===false).length;
+    const known=eligible.filter(l=>typeof l.targetAchieved==='boolean').length;
+    const rate=known?1-misses/known:null;
+    const reserve=efforts.length?efforts.reduce((n,l)=>n+Number(l.rir),0)/efforts.length:null;
+    const comparison=seasonStats([...prior,...recent]);
+    if(recent.length<6)return {level:'Maintain',reason:'Complete six workouts for your first rotation review.'};
+    if(hard>=3||(rate!=null&&rate<0.7)||(comparison.index!=null&&comparison.count>=3&&comparison.index<97&&hard>=2))return {level:'Recovery',reason:'Repeated difficult workouts or missed targets. Consider a lighter rotation; keep 3–4 reps in reserve.'};
+    if(rate!=null&&rate>=0.9&&reserve!=null&&reserve>=2&&hard<=1)return {level:'Progress',reason:'Most targets met with reserve. Progress eligible lifts using the in-workout recommendations.'};
+    return {level:'Maintain',reason:'Continue the programme and normal progression; no automatic volume increase.'};
+  }
+  function seasonDashboard(){
+    const all=seasonWorkouts(),completed=Math.floor(all.length/24),n=all.length%24;
+    const current=all.slice(completed*24),stats=seasonStats(current),review=seasonReview(current);
+    const checkpoints=[6,12,18,24].filter(x=>current.length>=x).map(x=>({n:x,...seasonStats(current.slice(0,x))}));
+    const bars=stats.groups.map(g=>'<div class="row mt8"><span>'+esc(g.name)+'</span><strong>'+progressPercent(g.change)+'</strong></div><div style="height:6px;background:var(--edge);border-radius:5px"><div style="height:6px;width:'+Math.min(100,Math.abs(g.change)*4)+'%;background:'+(g.change<0?'#ee8d85':'#79bc98')+';border-radius:5px"></div></div>').join('');
+    const archive=Array.from({length:completed},(_,i)=>{const a=seasonStats(all.slice(i*24,(i+1)*24));return '<div class="row mt8"><span>Season '+(i+1)+' · 24 workouts</span><strong>'+ (a.index==null?'No comparable data':fmt(a.index)+' index')+'</strong></div>';}).reverse().join('');
+    const windows=[7,14,28].map(days=>{const h=all.filter(x=>Date.parse(x.endedAt||x.startedAt)>=Date.now()-days*86400000),st=seasonStats(h);return '<div class="row mt8"><span>'+days+' days · '+h.length+' workouts</span><strong>'+st.sets+' sets · '+st.pbs+' PBs</strong></div>';}).join('');
+    return card('<div class="eyebrow">TRAINING SEASON '+(completed+1)+'</div><h2 class="mt8">'+n+' / 24 workouts</h2>'+bar(n,24)+'<p class="subhead">Four six-workout rotations. Missed days do not reset your progress.</p><div class="row mt16"><div><small>Strength Index</small><h2>'+(stats.index==null?'—':fmt(stats.index))+'</h2></div><div><small>Working sets</small><h2>'+stats.sets+'</h2></div><div><small>PBs</small><h2>'+stats.pbs+'</h2></div></div><p class="fineprint">100 = initial comparable performance. '+stats.count+' repeated movement families; '+(stats.count<3?'provisional / insufficient data':'median change')+'. Measures strength, not muscle size.</p><h3 class="mt16">Rotation review · '+esc(review.level)+'</h3><p class="subhead">'+esc(review.reason)+'</p><h3 class="mt16">Performance by muscle</h3>'+(bars||'<p class="subhead">Repeat comparable loaded movements to establish a trend.</p>')+'<h3 class="mt16">Weekly / fortnightly / monthly</h3>'+windows+(checkpoints.length?'<h3 class="mt16">Rotation checkpoints</h3>'+checkpoints.map(c=>'<div class="row"><span>Workout '+c.n+'</span><strong>'+(c.index==null?'—':fmt(c.index))+'</strong></div>').join(''):'')+(archive?'<details class="mt16"><summary>Completed seasons ('+completed+')</summary>'+archive+'</details>':''),'section');
+  }
+
   function progressOverview(){
     const rating=athleteIndex(),history=state.history;
     const now=Date.now(),last28=history.filter(x=>{const d=Date.parse(x.endedAt||x.startedAt||'');return Number.isFinite(d)&&d<=now&&d>=now-28*86400000;});
@@ -3555,7 +3657,7 @@
     const median=changes.length?(changes.length%2?changes[(changes.length-1)/2]:(changes[changes.length/2-1]+changes[changes.length/2])/2):null;
     const pbs=last28.reduce((n,s)=>n+(s.prs||[]).length,0);
     const last=history.at(-1);
-    return `<section class="rr163-glance" aria-label="Your progress at a glance">
+    return seasonDashboard()+`<section class="rr163-glance" aria-label="Your progress at a glance">
       <div class="rr163-section-heading"><div><div class="eyebrow">YOUR PROGRESS AT A GLANCE</div><h2>Are you moving forward?</h2><p>Three simple signals from your recorded training.</p></div></div>
       <div class="rr163-glance-grid">
         <div class="rr163-stat"><small>Athlete rating</small><strong>${rating.value==null?'—':fmt(rating.value)}</strong><span>100 = your initial performance baseline</span></div>
@@ -3706,34 +3808,8 @@
   }
 
   function progressRecordsView(){
-    const allBest = bestByExercise(allLogs());
-    const entries = Object.values(allBest).sort((a,b) => (a.muscle||'').localeCompare(b.muscle||'') || score(b) - score(a));
-    if(!entries.length) return card(`<div class="center p16"><div class="eyebrow">PERSONAL BESTS</div><h2 class="mt8">No records logged yet</h2><p class="subhead mt8">Complete your first workout session to record personal bests and track your PR progress over time!</p></div>`, 'section');
-    return `<section class="rr163-records section">
-      <div class="rr163-section-heading">
-        <div>
-          <div class="eyebrow">ALL-TIME PERSONAL BESTS</div>
-          <h2>Exercise PRs (${entries.length})</h2>
-          <p>Your highest performance recorded across all logged sessions.</p>
-        </div>
-      </div>
-      <div class="field mt12">
-        <input type="search" id="prSearchInput" placeholder="Search records by movement or muscle..." class="input" style="background:#1e2530; color:#fff; border:1px solid #374151; border-radius:10px; padding:10px 14px; width:100%;">
-      </div>
-      <div class="stack mt16" id="prListContainer">
-        ${entries.map(l => `
-          <div class="history-edit-card row pr-card-item" data-search="${esc((l.name + ' ' + (l.muscle||'')).toLowerCase())}" style="align-items:center; justify-content:space-between; padding:14px 16px; margin-bottom:10px; background:#15191e; border:1px solid #28303d; border-radius:12px; flex-wrap:wrap; gap:12px;">
-            <div style="flex:1; min-width:200px;">
-              <strong style="color:#ffffff; font-size:16px; display:block; overflow-wrap:anywhere;">${esc(l.name)}</strong>
-              <small style="color:#94a3b8; display:block; margin-top:3px;">${esc(l.muscle)} · ${l.load === 'bodyweight' ? 'Bodyweight' : l.load} ${l.loggedAt ? '· ' + dateText(l.loggedAt) : ''}</small>
-            </div>
-            <div style="text-align:right; flex-shrink:0;">
-              <span class="label-tag green" style="font-size:13px; font-weight:700; padding:6px 12px; background:rgba(34,197,94,0.15); border:1px solid rgba(34,197,94,0.3); color:#4ade80; display:inline-flex; align-items:center; gap:6px;">🏆 ${esc(scoreLabel(l))}</span>
-            </div>
-          </div>
-        `).join('')}
-      </div>
-    </section>`;
+    const groups=familyRecords();
+    return card('<div class="eyebrow">MOVEMENT FAMILY RECORDS</div><h2>Personal bests</h2><p class="subhead">One group per movement; equipment and technique variants retain their own comparable records.</p>'+groups.map(([family,logs])=>'<details class="mt12"><summary><strong>'+esc(family)+'</strong> · '+logs.length+' variant'+(logs.length===1?'':'s')+'</summary>'+logs.map(l=>'<div class="row mt8"><span>'+esc(l.name)+'</span><strong>'+esc(scoreLabel(l))+'</strong></div>').join('')+'</details>').join('')+(groups.length?'':'<p>No recorded sets yet.</p>'),'section');
   }
 
   let generatorDraft = null;
