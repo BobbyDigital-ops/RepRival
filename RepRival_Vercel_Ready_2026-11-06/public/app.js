@@ -237,9 +237,10 @@
       profile().repTargets20261130v2=true;
     }
     // Numbered owner rotation; keep history, stable IDs and active session intact.
-    if(profile().role==='admin'&&!profile().demo&&!profile().pumpRotation20261209&&!state.active){
-      profile().previousPumpRotation20261209=structuredClone(profile().plans.pump||PLAN);
+    if(profile().role==='admin'&&!profile().demo&&!profile().seasonRotation20261213&&!state.active){
+      profile().previousPumpRotation20261213=structuredClone(profile().plans.pump||PLAN);
       profile().plans.pump=structuredClone(PLAN);
+      profile().seasonRotation20261213=true;
       profile().pumpRotation20261209=true;
       if(profile().planId==='pump'){
         const last=[...(state.history||[])].reverse().find(x=>!x.isOneOff&&!x.isCircuit&&!x.isPartial&&(!x.planId||x.planId==='pump')&&Object.keys(PLAN).includes(x.session));
@@ -2132,72 +2133,30 @@
   }
 
   function recommend(ex, previous, activeExLogs=[]){
-    const available = getAvailableLoadsForExercise(ex);
-    const maxAvailable = available[available.length - 1] || (isDumbbellExercise(ex) ? (isSingleDumbbell(ex) ? 27.5 : 55) : 100);
-
-    if(!previous || previous.skipped){
-      const startingLoad = ex.load === 'bodyweight' ? 0 : (available[0] || '');
-      return { weight: startingLoad, reps: ex.min, reason: 'First benchmark', hasOverload: false, label: '' };
+    const available=getAvailableLoadsForExercise(ex),body=ex.load==='bodyweight',timed=ex.unit==='seconds';
+    const current=body?0:findConservativeAvailableLoad(previous?.weight??available[0]??0,available);
+    const reps=Number(previous?.reps)||ex.min;
+    const result=(weight,reps,reason,hasOverload=false)=>({weight,reps,reason,hasOverload,label:hasOverload?'Progress':''});
+    if(!previous||previous.skipped)return result(current,ex.min,'First benchmark');
+    if(activeExLogs.some(l=>l&&!l.skipped))return result(current,reps,'Maintain within this workout; adjust for fatigue');
+    const sessions=[...(state.history||[])].reverse().map(h=>(h.logs||[]).filter(l=>l&&sameExercise(l,ex.id)&&!l.isFinisher&&!l.finisherFormat)).filter(ls=>ls.length).slice(0,5);
+    const latest=sessions[0]||[],target=Number(ex.sets)||3;
+    const valid=latest.filter(l=>!l.skipped&&Number(l.reps)>0);
+    const sameLoad=valid.every(l=>body||Math.abs(Number(l.weight)-current)<0.01);
+    const ready=valid.length>=target&&sameLoad&&valid.every(l=>Number(l.reps)>=ex.max&&l.rir!=null&&Number(l.rir)>=2);
+    const rir=previous.rir==null?null:Number(previous.rir);
+    if(timed)return result(0,Math.min(ex.max,reps+5),'Build controlled hold duration',rir>=2&&reps<ex.max);
+    if(rir==null||rir<2)return result(current,reps,'Maintain — insufficient reserve for a confident increase');
+    if(valid.length&&valid.some(l=>Number(l.reps)<ex.min))return result(current,reps,'Maintain until all working sets meet the minimum');
+    if(ready&&!body){
+      const next=stepLoad(current,1,ex),jump=current>0?(next/current-1):1;
+      const ceiling=/lateral|rear_fly|front_raise/.test(ex.id)?20:ex.max;
+      if(next>current&&jump>0.15&&Math.min(...valid.map(l=>Number(l.reps)))<ceiling)return result(current,Math.min(ceiling,reps+1),'Large weight jump — build controlled reps first',reps<ceiling);
+      if(next>current&&jump<=0.30)return result(next,ex.min,'All working sets reached target with reserve',true);
+      return result(current,reps,'Equipment increment too large or maximum available load reached');
     }
-
-    const isBody = ex.load === 'bodyweight';
-    const reps = Number(previous.reps) || ex.min;
-    const rir = previous.rir != null ? Number(previous.rir) : null;
-
-    if(isBody){
-      if(rir === 0){
-        return { weight: 0, reps: reps, reason: 'Maintain — last set was near failure', hasOverload: false, label: '' };
-      }
-      if(rir != null && rir >= 1 && reps < ex.max){
-        return { weight: 0, reps: reps + 1, reason: 'Add 1 rep at the same weight', hasOverload: true, label: '+1 rep' };
-      }
-      if(reps >= ex.max){
-        return { weight: 0, reps: reps, reason: 'Repeat previous performance', hasOverload: false, label: '' };
-      }
-      return { weight: 0, reps: Math.max(ex.min, reps), reason: 'Repeat previous performance', hasOverload: false, label: '' };
-    }
-
-    const validCurrent = findConservativeAvailableLoad(previous.weight, available);
-
-    // 1. Maintain when appropriate: If set was completed very close to failure (0 RIR)
-    if(rir === 0){
-      return { weight: validCurrent, reps: reps, reason: 'Maintain — last set was near failure', hasOverload: false, label: '' };
-    }
-
-    // 2. Within-session carry forward: If previous is from the active session
-    const isWithinSession = activeExLogs && activeExLogs.some(l => l && !l.skipped && l.round === previous.round);
-    if(isWithinSession && previous.round && previous.round >= 1){
-      return { weight: validCurrent, reps: reps, reason: 'Repeat previous performance', hasOverload: false, label: '' };
-    }
-
-    // 3. Double progression across sessions (between workouts):
-    // Heavier weight only when athlete demonstrated sufficient performance across all working sets
-    if(didAllSetsAchieveMax(ex, activeExLogs)){
-      if(validCurrent >= maxAvailable){
-        return { weight: validCurrent, reps: reps, reason: 'Maximum available weight reached', hasOverload: false, label: '' };
-      }
-      const nextWeight = stepLoad(validCurrent, +1, ex);
-      if(nextWeight > validCurrent){
-        return { weight: nextWeight, reps: ex.min, reason: 'Increase load — rep target achieved', hasOverload: true, label: `+${+(nextWeight - validCurrent).toFixed(1)} kg` };
-      } else {
-        return { weight: validCurrent, reps: reps, reason: 'Maximum available weight reached', hasOverload: false, label: '' };
-      }
-    }
-
-    // First: Build repetitions towards the exercise's intended upper rep range
-    if(rir != null && rir >= 1 && reps < ex.max){
-      return { weight: validCurrent, reps: reps + 1, reason: 'Add 1 rep at the same weight', hasOverload: true, label: '+1 rep' };
-    }
-
-    if(reps < ex.min){
-      return { weight: validCurrent, reps: ex.min, reason: 'Target min reps', hasOverload: false, label: '' };
-    }
-
-    if(validCurrent >= maxAvailable && reps >= ex.max){
-      return { weight: validCurrent, reps: reps, reason: 'Maximum available weight reached', hasOverload: false, label: '' };
-    }
-
-    return { weight: validCurrent, reps: reps, reason: 'Repeat previous performance', hasOverload: false, label: '' };
+    if(reps<ex.max)return result(current,reps+1,'Add one controlled repetition',true);
+    return result(current,reps,'Maintain current performance');
   }
 
   function resolveSetValues(t, activeSession){
@@ -2224,7 +2183,7 @@
     }
 
     // Historical baseline (Strongest set in 90 days for Set 1; otherwise matching round from recent history)
-    const histLog = (t.round === 1 ? bestSetLast90Days(ex.id) : null) || previousMatchingSet(ex.id, t.round) || exerciseLastSet(ex.id, []);
+    const histLog = previousMatchingSet(ex.id, t.round) || exerciseLastSet(ex.id, []);
     const baselineLog = prevRoundLog || histLog;
 
     const availableLoads = getAvailableLoadsForExercise(ex);
@@ -2446,22 +2405,12 @@
         const isSingle = isSingleDumbbell(ex);
         const exTasks = tasks.filter(tk => tk.pi === t.pi && tk.ei === t.ei);
         const hasSkippedInEx = exTasks.some(tk => a.logs[tk.index]?.skipped);
-        const differsFromRec = (ex.load !== 'bodyweight' && resolved.rec.weight !== '' && Number(resolved.rec.weight) !== Number(resolved.weight)) || (Number(resolved.rec.reps) !== Number(resolved.reps));
-        // Always make progressive overload accessible. The engine's evidence-led
-        // recommendation wins; otherwise offer an explicitly optional, small
-        // increment instead of hiding the control on an already-prefilled set.
-        const currentReps = Math.max(1, Math.min(99, Number(resolved.reps)||ex.min||1));
-        const currentLoad = Number(resolved.weight)||0;
-        const availableNextLoad = ex.load==='bodyweight'?currentLoad:stepLoad(currentLoad,+1,ex);
-        const canStepLoad = ex.load!=='bodyweight' && availableNextLoad>currentLoad;
-        const optionalTarget = differsFromRec
-          ? {weight:resolved.rec.weight,reps:resolved.rec.reps}
-          : currentReps >= Number(ex.max||99) && canStepLoad
-            ? {weight:availableNextLoad,reps:Math.max(1,Number(ex.min)||1)}
-            : {weight:resolved.weight,reps:Math.min(99,currentReps+1)};
-        const overloadChanges = Number(optionalTarget.reps)!==currentReps ||
-          (ex.load!=='bodyweight'&&Number(optionalTarget.weight)!==currentLoad);
-        const overloadIsOptional = !differsFromRec;
+        const differsFromRec=resolved.hasOverload;
+        const currentReps=Number(resolved.reps)||ex.min;
+        const currentLoad=Number(resolved.weight)||0;
+        const optionalTarget={weight:resolved.rec.weight,reps:resolved.rec.reps};
+        const overloadChanges=differsFromRec;
+        const overloadIsOptional=false;
         const availableLoads = getAvailableLoadsForExercise(ex);
         const minAvailable = availableLoads[0] ?? 0;
         const maxAvailable = availableLoads[availableLoads.length - 1] ?? (perDb ? (isSingle ? 27.5 : 55) : 100);
@@ -2488,8 +2437,8 @@
             <div class="rr-recommendation-text">
               <span>${overloadIsOptional?'OPTIONAL PROGRESSION':'PROGRESSION IDEA'}</span>
               <strong>${overloadChanges
-                ? `Why not try ${optionalTarget.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(optionalTarget.weight,ex)):''} × ${optionalTarget.reps} reps?`
-                : 'At your current target — adjust reps or weight below if you want.'}</strong>
+                ? `Why not try ${optionalTarget.weight!==''?(ex.load==='bodyweight'?'BW':formatWeightConvention(optionalTarget.weight,ex)):''} × ${optionalTarget.reps} ${esc(ex.unit||'reps')}?`
+                : esc(resolved.rec.reason)}</strong>
               ${overloadIsOptional&&resolved.baselineLog?.rir===0?'<small>Last effort was near failure; only increase if comfortable.</small>':''}
             </div>
             ${overloadChanges?`<button type="button" class="btn sm primary btn-apply-overload"
