@@ -43,51 +43,40 @@
   });
   window.REPQUEST_PROGRAM={
     A:make('Workout 1 · Chest & arms','A',[
-      [90,120,['flat_db_bench_press',3,5,8]],
-      [75,105,['single_arm_db_row',3],['reverse_lunge',3]],
-      [75,105,['incline_db_curl',3],['overhead_db_triceps_extension',3]],
-      [60,90,['kb_swing',2],['db_calf_raise',2]],
-      [60,90,['db_lateral_raise',2],['ab_rollout',2]]
+      [120,150,["low_incline_db_press",3,8,12],["db_bent_over_row",3,8,12]],
+      [120,150,["incline_db_curl",3,10,15],["overhead_db_triceps_extension",3,10,15]],
+      [75,90,["flat_db_pec_fly",3,10,15],["db_lateral_raise",3,12,15]],
+      [75,90,["reverse_lunge",2,8,10],["ab_rollout",2,10,25]]
     ]),
     B:make('Workout 2 · Shoulders & strength','A',[
-      [90,120,['seated_db_press',3]],
-      [90,120,['db_romanian_deadlift',3],['hammer_curl',3]],
-      [75,105,['db_bent_over_row',2],['lying_db_triceps_extension',2]],
-      [60,90,['db_shrug',2],['db_woodchop',3,10,12]],
-      [60,90,['chest_supported_rear_fly',2],['ab_rollout',3]]
+      [120,150,["seated_db_press",3,8,12],["db_romanian_deadlift",3,8,12]],
+      [120,150,["single_arm_db_row",3,8,12],["lying_db_triceps_extension",3,10,15]],
+      [75,90,["standing_rear_fly",2,12,15],["hammer_curl",2,10,15]],
+      [75,90,["db_shrug",2,10,15],["db_woodchop",2,10,12]]
     ]),
     C:make('Workout 3 · Chest & athletic strength','A',[
-      [90,120,['flat_db_bench_press',3,5,8],['goblet_squat',3]],
-      [75,105,['db_renegade_row',3],['incline_db_curl',3]],
-      [90,120,['db_deadlift',2]],
-      [75,105,['kb_swing',3],['db_calf_raise',2]],
-      [60,90,['overhead_db_triceps_extension',2],['db_lateral_raise',2]],
-      [60,90,['ab_rollout',2]]
+      [120,150,["low_incline_db_press",3,8,12],["goblet_squat",3,8,12]],
+      [120,150,["db_romanian_deadlift",3,8,12],["db_lateral_raise",3,12,15]],
+      [75,90,["hammer_curl",2,10,15],["db_calf_raise",2,12,20]],
+      [75,90,["kb_swing",2,12,20],["ab_rollout",2,10,25]]
     ]),
-    D:make('Workout 4 · Shoulders & power','B',[
-      [75,105,['kb_swing',2],['db_calf_raise',2]],
-      [90,120,['arnold_press',3],['inverted_row_neutral',3]],
-      [75,105,['db_hip_thrust',2],['overhead_db_triceps_extension',2]],
-      [60,90,['incline_db_curl',2],['db_lateral_raise',2]],
-      [60,90,['ab_rollout',3],['db_woodchop',3,10,12]],
-      [90,120,['low_incline_db_press',2,10,15]]
+    D:make('Workout 4 · Shoulders & upper body','B',[
+      [120,150,["seated_db_press",3,8,12],["db_romanian_deadlift",3,8,12]],
+      [120,150,["flat_db_pec_fly",3,10,15],["db_bent_over_row",3,8,12]],
+      [75,90,["standing_rear_fly",2,12,15],["db_calf_raise",2,12,20]],
+      [75,90,["db_shrug",2,10,15],["overhead_db_triceps_extension",2,10,15]]
     ]),
     E:make('Workout 5 · Chest & arms','B',[
-      [90,120,['flat_db_bench_press',3,5,8]],
-      [90,120,['low_incline_db_press',3,10,15],['reverse_lunge',3]],
-      [90,120,['single_arm_db_row',3],['db_romanian_deadlift',2]],
-      [60,90,['flat_db_pec_fly',2],['lying_db_triceps_extension',2]],
-      [60,90,['incline_db_curl',3],['db_shrug',2]],
-      [60,90,['ab_rollout',2]]
+      [120,150,["low_incline_db_press",3,8,12],["reverse_lunge",3,8,10]],
+      [120,150,["single_arm_db_row",3,8,12],["lying_db_triceps_extension",3,10,15]],
+      [75,90,["incline_db_curl",3,10,15],["db_lateral_raise",3,12,15]],
+      [75,90,["kb_swing",2,12,20],["db_woodchop",2,10,12]]
     ]),
-    F:make('Workout 6 · Shoulders & conditioning','B',[
-      [90,120,['kb_clean_press',2,5,8]],
-      [90,120,['db_deadlift',2]],
-      [75,105,['db_renegade_row',3],['hammer_curl',3]],
-      [75,105,['low_incline_db_press',3,10,15],['ab_rollout',2]],
-      [75,105,['kb_swing',2],['db_calf_raise',2]],
-      [60,90,['db_lateral_raise',2],['overhead_db_triceps_extension',2]],
-      [60,90,['chest_supported_rear_fly',2]]
+    F:make('Workout 6 · Full body & arms','B',[
+      [120,150,["flat_db_pec_fly",3,10,15],["db_bent_over_row",3,8,12]],
+      [120,150,["hammer_curl",3,10,15],["overhead_db_triceps_extension",3,10,15]],
+      [75,90,["standing_rear_fly",3,12,15],["db_lateral_raise",3,12,15]],
+      [75,90,["goblet_squat",2,8,12],["ab_rollout",2,10,25]]
     ])
   };
   // Finishers are only a bonus to planned strength work; no blocked exercise,
@@ -103,15 +92,8 @@
     conditioning:['Quads','Hamstrings','Glutes','Core','Chest']
   };
   const normaliseMuscle=m=>m==='Front delts'?'Side delts':m;
-  const candidates=(format,owned=[])=>lib.entries.filter(e=>{
-    if(!e?.id||!lib.compatible(e,owned)||banned.test(e.id))return false;
-    if(!['bodyweight','single','combined','optional'].includes(e.load))return false;
-    if(format==='sets')return true;
-    if(e.unit==='seconds'||e.unit==='steps'||/\(seconds|\(steps/.test(e.name))return false;
-    if(e.equipment?.includes('bench')&&!benchAllowed.has(e.id))return false;
-    if(format==='emom'&&(timedBanned.test(e.id)||!easyMovement.test(e.id)))return false;
-    return true;
-  });
+  const whitelist={sets:new Set(["low_incline_db_press","incline_db_press_high","db_neutral_press","db_close_grip_press","flat_db_pec_fly","incline_db_fly","inverted_row_neutral","single_arm_db_row","db_bent_over_row","db_pullover","db_shrug","kb_high_pull","db_renegade_row","chest_supported_rear_fly","standing_rear_fly","db_overhead_press","seated_db_press","arnold_press","db_lateral_raise","seated_lateral_raise","db_front_raise","db_upright_row","kb_front_raise","standing_db_high_pull","db_push_press","db_floor_to_overhead","incline_db_curl","standing_db_curl","alternating_db_curl","hammer_curl","cross_body_hammer_curl","preacher_style_curl","zottman_curl","lying_db_triceps_extension","overhead_db_triceps_extension","db_kickback","bench_dip","goblet_squat","kb_sumo_squat","db_sumo_squat","reverse_lunge","forward_lunge","db_side_lunge","db_thruster","kb_single_leg_rdl","db_romanian_deadlift","single_leg_db_rdl","db_calf_raise","kb_swing","db_sumo_deadlift","db_clean","kb_russian_twist","kneeling_ab_rollout","dead_bug","bicycle_crunch","decline_sit_up","leg_raise","kb_halo","db_woodchop","db_russian_twist","kb_figure_eight","plank_shoulder_tap","burpee","star_jump","plank","side_plank"]),emom:new Set(["db_bent_over_row","db_shrug","standing_rear_fly","db_overhead_press","db_lateral_raise","db_front_raise","kb_front_raise","db_push_press","standing_db_curl","alternating_db_curl","hammer_curl","cross_body_hammer_curl","overhead_db_triceps_extension","goblet_squat","kb_sumo_squat","db_sumo_squat","reverse_lunge","db_thruster","db_calf_raise","kb_swing","kb_russian_twist","kneeling_ab_rollout","bicycle_crunch","leg_raise","kb_halo","db_russian_twist","kb_figure_eight","plank_shoulder_tap","burpee","star_jump"]),amrap:new Set(["db_bent_over_row","db_shrug","standing_rear_fly","db_overhead_press","db_lateral_raise","db_front_raise","kb_front_raise","db_push_press","standing_db_curl","alternating_db_curl","hammer_curl","cross_body_hammer_curl","overhead_db_triceps_extension","goblet_squat","kb_sumo_squat","db_sumo_squat","reverse_lunge","db_thruster","db_calf_raise","kb_swing","kb_russian_twist","kneeling_ab_rollout","bicycle_crunch","leg_raise","kb_halo","db_russian_twist","kb_figure_eight","plank_shoulder_tap","burpee","star_jump","inverted_row_neutral","db_renegade_row","db_kickback","forward_lunge","db_sumo_deadlift","db_woodchop"])};
+  const candidates=(format,owned=[])=>lib.entries.filter(e=>whitelist[format]?.has(e.id)&&lib.compatible(e,owned));
   const repsFor=(e,format)=>{
     const id=e.id;
     if(/burpee/.test(id))return format==='emom'?3:5;
