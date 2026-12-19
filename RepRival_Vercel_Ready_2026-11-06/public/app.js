@@ -1866,7 +1866,8 @@
     }, 50);
   }
   function workoutLanding(){
-    if(!state.active&&profile().workoutMode==='kb')return circuitScreen();
+    if(state.active?.standaloneTimed){page='workout';return workout();}
+    if(!state.active&&['kb','single'].includes(profile().workoutMode))return singleWorkoutScreen();
     const a=state.active,day=a?.session||state.next,pairs=currentSessionPairs();
     const session=planFor(day);
     const exercises=pairs.flatMap(p=>p.exercises),sets=exercises.reduce((n,e)=>n+e.sets,0);
@@ -1879,7 +1880,7 @@
     const hasCustom = state.activeCustomPairs || (state.active && state.active.pairs);
     const focus=[...new Set(exercises.map(x=>x.muscle).filter(Boolean))].slice(0,6);
     const guide=readinessGuidance();const sore=(guide?.r?.groups||[]);const hitsSore=focus.filter(m=>sore.includes(leagueGroupFor(m))); 
-    return `<div class="rr-kb-mode-switch"><button class="selected" aria-pressed="true">Standard workout</button><button data-action="switch-workout-kb" type="button">Kettlebell circuit</button></div><section class="rr153-prep-hero">
+    return `<div class="rr-kb-mode-switch"><button class="selected" aria-pressed="true">Standard workout</button><button data-action="switch-workout-kb" type="button" ${a?'disabled':''}>Single workout</button></div><section class="rr153-prep-hero">
         <div class="rr153-prep-waves" aria-hidden="true"></div>
         <span class="eyebrow">${a?'RESUME SESSION':'TRAINING SESSION'} · ${esc(window.REPRIVAL_PLAN_LIBRARY.details[selectedPlan]?.title||'YOUR PLAN')}</span>
         <h1>${esc(session.name||'Workout '+day)}</h1><p>${a?'Pick up where you left off. All logged sets are preserved.':'Build strength. Track progress. Compete with yesterday.'}</p>
@@ -1921,7 +1922,7 @@
   }
   function previousMatchingSet(exId,round){
     for(const session of [...state.history].reverse()){
-      const logs=(session.logs||[]).filter(x=>sameExercise(x,exId) && !x.skipped && !x.isFinisher);
+      const logs=(session.logs||[]).filter(x=>sameExercise(x,exId) && !x.skipped && !x.isFinisher && !['emom','amrap'].includes(x.finisherFormat));
       if(logs.length)return logs.find(l=>l.round===round)||logs[Math.min(round-1,logs.length-1)];
     }return null;
   }
@@ -1931,7 +1932,7 @@
     const now = Date.now();
     const entries = state.history
       .filter(s => now - Date.parse(s.endedAt || s.startedAt || '') < windowMs)
-      .flatMap(s => (s.logs || []).filter(l => sameExercise(l,exId) && !l.skipped));
+      .flatMap(s => (s.logs || []).filter(l => sameExercise(l,exId) && !l.skipped && !['emom','amrap'].includes(l.finisherFormat)));
     
     if(!entries.length) return null;
     // Return the set with the highest strength score.
@@ -2121,7 +2122,7 @@
     const comparisons = [];
     for (const session of (state.history || [])) {
       const logs = (session.logs || []).filter(l => l &&
-        sameExercise(l,ex.id) && !l.isFinisher && intel.validWorkingSet(l) &&
+        sameExercise(l,ex.id) && !l.isFinisher && !['emom','amrap'].includes(l.finisherFormat) && intel.validWorkingSet(l) &&
         l.rir != null && Number(l.rir) <= 5);
       if (!logs.length) continue;
       const estimatedCapacity = l => {
@@ -2371,6 +2372,7 @@
   function workout(){
     if(!state.active)return workoutLanding();
     const a=state.active;
+    if(a.standaloneTimed&&!a.timedFinisher.completed)return `<h1 class="page-title">${esc(a.sessionName)}</h1>${finisherView()}<button type="button" class="btn outline full mt16" data-action="discard">Discard workout</button>`;
     const tasks=buildTasks(a.session);
 
     // Advance taskIndex over any already resolved tasks
@@ -2653,10 +2655,12 @@
  return {id:e.id,reps:window.RepRivalRelease20261130.repsFor(e,format),weight,unit:e.unit||"reps"};
 }
 
-  function generateFinisher(){
- const a=state.active,f=a?.finisherDraft;
+  function estimatedEmomSeconds(exercises){
+    return exercises.reduce((n,e)=>n+(e.unit==='seconds'?Number(e.reps):Number(e.reps)*(/rollout|lunge|row|thruster|burpee/.test(e.id)?3:2)),0)+8;
+  }
+  function generateFinisher(f=state.active?.finisherDraft,a=state.active){
  if(!f)return;
- const R=window.RepRivalRelease20261130,base=(a.pairs||[]).filter(p=>!p.id.startsWith('FIN'));
+ const R=window.RepRivalRelease20261130,base=(a?.pairs||[]).filter(p=>!p.id.startsWith('FIN'));
  const focus=[...new Set(base.flatMap(p=>p.exercises).filter(e=>['Chest','Biceps','Triceps','Side delts','Rear delts'].includes(e.muscle)).map(e=>e.muscle))];
  const heat=heatData(7);
  const coverage=Object.fromEntries(Object.entries(heat).map(([k,v])=>[k,Number(v.coveragePct)||0]));
@@ -2666,17 +2670,24 @@
  const selected=R.select({format:f.format,theme:f.theme,owned:profile().equipment||[],used:use,previous,focus,coverage,count});
  // Manual choices remain available from all compatible exercises; suggestions rotate.
  f.exercises=selected.map(e=>finisherEntry(e,f.format));
+ if(!a&&f.format==='emom'){
+   while(estimatedEmomSeconds(f.exercises)>50){
+     const slowest=[...f.exercises].filter(e=>e.reps>1).sort((x,y)=>y.reps-x.reps)[0];
+     if(!slowest)break;
+     slowest.reps--;
+   }
+ }
  profile().finisherRecentIds=[...selected.map(e=>e.id),...(profile().finisherRecentIds||[])].slice(0,28);
 }
 
-  function timedFinisherResults(logs){
+  function timedFinisherResults(logs,standalone=false){
     const timed=(logs||[]).filter(l=>l&&!l.skipped&&['emom','amrap'].includes(l.finisherFormat));
     const unitOf=l=>l.unit||window.REPRIVAL_EXERCISE_LIBRARY?.byId?.[l.exId]?.unit||'reps';
     return [...new Set(timed.map(l=>l.finisherFormat))].map(format=>{
       const sets=timed.filter(l=>l.finisherFormat===format),movements=new Map();
       let reps=0,seconds=0;
       for(const l of sets){const id=l.exId||l.name,unit=unitOf(l),m=movements.get(id)||{name:l.name||id,amount:0,unit};m.amount+=Number(l.reps)||0;movements.set(id,m);if(unit==='seconds')seconds+=Number(l.reps)||0;else reps+=Number(l.reps)||0;}
-      return card('<h3>'+esc(format.toUpperCase())+' finisher results</h3><p class="subhead">'+new Set(sets.map(l=>l.round)).size+' rounds · '+reps+' total reps'+(seconds?' · '+seconds+' seconds held':'')+'</p>'+[...movements.values()].map(m=>'<div class="row mt12"><span>'+esc(m.name)+'</span><strong>'+m.amount+' '+m.unit+'</strong></div>').join(''),'section');
+      return card('<h3>'+esc(format.toUpperCase())+(standalone?' workout results':' finisher results')+'</h3><p class="subhead">'+new Set(sets.map(l=>l.round)).size+' rounds · '+reps+' total reps'+(seconds?' · '+seconds+' seconds held':'')+'</p>'+[...movements.values()].map(m=>'<div class="row mt12"><span>'+esc(m.name)+'</span><strong>'+m.amount+' '+m.unit+'</strong></div>').join(''),'section');
     }).join('');
   }
   function timedRoundAvailable(t,now=Date.now()){
@@ -2687,10 +2698,10 @@
     return !t.lastRoundAt||now-t.lastRoundAt>=1200;
   }
   function finisherView(){
- const a=state.active;if(!a||a.isOneOff||a.seasonRecovery||a.planId!=='pump')return '';
+ const a=state.active;if(!a||(!a.standaloneTimed&&(a.isOneOff||a.seasonRecovery||a.planId!=='pump')))return '';
  if(a.timedFinisher){
    const t=a.timedFinisher;
-   if(t.completed)return `<section class="card section mt16"><h3>Timed finisher logged</h3><p class="subhead">${esc(t.format.toUpperCase())} · ${t.completedRounds||0} rounds recorded. Save your workout below.</p></section>${timedFinisherResults(a.logs)}`;
+   if(t.completed)return `<section class="card section mt16"><h3>Timed ${a.standaloneTimed?'workout':'finisher'} logged</h3><p class="subhead">${esc(t.format.toUpperCase())} · ${t.completedRounds||0} rounds recorded. Save your workout below.</p></section>${timedFinisherResults(a.logs,!!a.standaloneTimed)}`;
    const elapsed=Math.max(0,Math.floor((Date.now()-t.startedAt)/1000)),remaining=Math.max(0,t.duration*60-elapsed),clock=`${String(Math.floor(remaining/60)).padStart(2,'0')}:${String(remaining%60).padStart(2,'0')}`;
    const rounds=Number(t.completedRounds)||0;
    return `<section id="timedFinisherPanel" class="card section stack mt16 rr-finisher-card"><div style="position:sticky;top:0;z-index:2;background:#202124;padding:12px;border-radius:12px;text-align:center"><h3>${esc(t.format.toUpperCase())} · ${esc(t.theme)}</h3><div class="rr-finisher-clock" id="finisherCountdown" role="timer">${clock}</div><p id="finisherMinute" class="subhead">${t.format==='emom'?`Minute ${Math.min(t.duration,Math.floor(elapsed/60)+1)} of ${t.duration}`:'Time remaining'}</p><strong>${rounds} rounds logged · ${t.exercises.filter(e=>e.unit!=="seconds").reduce((n,e)=>n+Number(e.reps)*rounds,0)} total reps${t.exercises.some(e=>e.unit==="seconds")?" · "+t.exercises.filter(e=>e.unit==="seconds").reduce((n,e)=>n+Number(e.reps)*rounds,0)+" seconds held":""}</strong></div>
@@ -2703,18 +2714,20 @@
  if(a.finisherAdded)return '';
  if(a.taskIndex<buildTasks(a.session).length)return '';
  if(!a.finisherDraft){a.finisherDraft={format:'sets',theme:'pump',count:1,rounds:2,duration:5,exercises:[]};generateFinisher();}
- const f=a.finisherDraft,R=window.RepRivalRelease20261130,lib=window.REPRIVAL_EXERCISE_LIBRARY;
+ return finisherPlanner(a.finisherDraft);
+  }
+  function finisherPlanner(f,standalone=false){
+ const R=window.RepRivalRelease20261130,lib=window.REPRIVAL_EXERCISE_LIBRARY;
  const expected=f.format==='sets'?f.count*2:3;
  const options=(id,items,selected)=>`<select id="${id}" class="input">${items.map(([v,label])=>`<option value="${v}" ${String(selected)===String(v)?'selected':''}>${label}</option>`).join('')}</select>`;
  const pool=R.candidates(f.format,profile().equipment||[]).sort((a,b)=>a.name.localeCompare(b.name));
  return `<section class="card section mt16 rr-finisher-card" aria-labelledby="rr-finisher-heading">
     <header class="rr-finisher-hero">
-      <div class="rr-finisher-kicker"><span class="rr-finisher-pulse" aria-hidden="true"></span> OPTIONAL BONUS</div>
-      <h3 id="rr-finisher-heading">One more round?</h3>
-      <p>Finish strong, or skip this and save your workout. It's completely optional.</p>
+      <h3 id="rr-finisher-heading">${standalone?'Plan your '+f.format.toUpperCase():'One more round?'}</h3>
+      <p>${standalone?'Choose your focus, duration and movements.':"Finish strong, or skip this and save your workout. It's completely optional."}</p>
     </header>
     <div class="rr-finisher-setup">
-      <label class="rr-finisher-select-field"><span>FORMAT</span>${options('finisherFormat',[['sets','Additional sets'],['emom','EMOM · every minute'],['amrap','AMRAP · as many rounds']],f.format)}</label>
+      ${standalone?'':`<label class="rr-finisher-select-field"><span>FORMAT</span>${options('finisherFormat',[['sets','Additional sets'],['emom','EMOM · every minute'],['amrap','AMRAP · as many rounds']],f.format)}</label>`}
       ${f.format==='sets'?`
         <label class="rr-finisher-select-field"><span>SUPERSETS</span>${options('finisherCount',[[1,'1 superset'],[2,'2 supersets']],f.count)}</label>
         <label class="rr-finisher-select-field"><span>ROUNDS</span>${options('finisherRounds',[[2,'2 rounds'],[3,'3 rounds']],f.rounds)}</label>`:`
@@ -2722,7 +2735,7 @@
         <label class="rr-finisher-select-field"><span>DURATION</span>${options('finisherDuration',[[5,'5 minutes'],[10,'10 minutes'],[15,'15 minutes']],f.duration)}</label>`}
     </div>
     <div class="rr-finisher-list-heading">
-      <div><span>YOUR FINISHER</span><h4>${f.exercises.length} movements</h4></div>
+      <div><span>${standalone?"YOUR WORKOUT":"YOUR FINISHER"}</span><h4>${f.exercises.length} movements</h4></div>
       <button type="button" class="btn outline rr-finisher-shuffle-all" data-action="finisher-shuffle">↻ Shuffle all</button>
     </div>
     <div class="rr-finisher-movement-list">
@@ -2733,7 +2746,7 @@
         <div class="rr-finisher-item-head"><div><span class="rr-finisher-item-num">${String(i+1).padStart(2,'0')}</span>
         <span class="rr-finisher-item-focus">${f.format==='sets'?focus:'CIRCUIT MOVEMENT'}</span></div>
         <button type="button" class="btn text rr-finisher-swap" data-action="finisher-swap" data-index="${i}">↻ Swap</button></div>
-        <label class="rr-finisher-movement-picker"><span>MOVEMENT</span><select class="input" data-finisher-exercise="${i}">${pool.map(p=>`<option value="${esc(p.id)}" ${p.id===entry.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+        <label class="rr-finisher-movement-picker"><span>MOVEMENT</span><select class="input" data-finisher-exercise="${i}">${pool.map(p=>`<option value="${esc(p.id)}" ${p.id===entry.id?'selected':f.exercises.some((x,j)=>j!==i&&x.id===p.id)?'disabled':''}>${esc(p.name)}</option>`).join('')}</select></label>
         <div class="rr-finisher-fields">
           <label><span>${ex?.unit==="seconds"?(ex.id==="side_plank"?"SECONDS PER SIDE":"SECONDS"):"REPS"}</span><input class="input" type="number" min="1" max="99" inputmode="numeric" data-finisher-reps="${i}" value="${entry.reps}"></label>
           <label><span>WEIGHT · ${weightUnit}</span><input class="input" type="number" min="0" max="300" step="0.5" inputmode="decimal" data-finisher-weight="${i}" value="${entry.weight}" ${ex?.load==='bodyweight'?'disabled':''}></label>
@@ -2744,23 +2757,23 @@
     ${f.exercises.length!==expected?'<p class="rr-finisher-notice">Not enough compatible movements for this format.</p>':''}
     ${f.format==='emom'?'<p class="rr-finisher-tip">EMOM uses quick movements and manageable reps, leaving a little recovery each minute.</p>':''}
     ${f.exercises.length===expected?`<button type="button" class="btn primary full rr-finisher-start" data-action="finisher-start">${f.format==='sets'?'Start extra sets':`Start ${f.duration}-minute ${f.format.toUpperCase()}`}</button>`:''}
-    <p class="rr-finisher-footer">Optional extra work · your main workout is already complete</p>
+    <p class="rr-finisher-footer">${standalone?"Saved independently · your programme rotation stays unchanged":"Optional extra work · your main workout is already complete"}</p>
   </section>`;
 
 }
 
   function handleFinisherChange(e){
- const f=state.active?.finisherDraft;
- if(!f||state.active?.finisherAdded)return;
+ const a=state.active,f=a?.finisherDraft||(!a&&profile().workoutMode==='single'?profile().singleTimedDraft:null);
+ if(!f||a?.finisherAdded)return;
  const el=e.target;
- if(el.id==='finisherFormat'){f.format=el.value;f.duration=f.format==='amrap'?10:5;generateFinisher();}
- else if(el.id==='finisherTheme'){f.theme=el.value;generateFinisher();}
- else if(el.id==='finisherCount'){f.count=Math.max(1,Math.min(2,Number(el.value)||1));generateFinisher();}
+ if(el.id==='finisherFormat'){f.format=el.value;f.duration=f.format==='amrap'?10:5;generateFinisher(f,a);}
+ else if(el.id==='finisherTheme'){f.theme=el.value;generateFinisher(f,a);}
+ else if(el.id==='finisherCount'){f.count=Math.max(1,Math.min(2,Number(el.value)||1));generateFinisher(f,a);}
  else if(el.id==='finisherRounds'){f.rounds=Math.max(2,Math.min(3,Number(el.value)||2));}
  else if(el.id==='finisherDuration'){f.duration=Math.max(5,Math.min(15,Number(el.value)||5));}
  else if(el.dataset.finisherExercise!==undefined){
    const i=Number(el.dataset.finisherExercise),ex=window.REPRIVAL_EXERCISE_LIBRARY.byId[el.value];
-   if(ex)f.exercises[i]=finisherEntry(ex,f.format);
+   if(ex&&!f.exercises.some((entry,j)=>j!==i&&entry.id===ex.id))f.exercises[i]=finisherEntry(ex,f.format);else showToast('Choose a different movement for this slot.');
  }else if(el.dataset.finisherReps!==undefined){
    const i=Number(el.dataset.finisherReps);
    if(f.exercises[i])f.exercises[i].reps=Math.max(1,Math.min(99,Number(el.value)||1));
@@ -2785,6 +2798,7 @@
     const totalVol = completedLogs.reduce((acc, l) => acc + setVolume(l), 0);
     const prs = [];
     completedLogs.forEach(l => {
+      if(['emom','amrap'].includes(l.finisherFormat))return;
       const prev = bestByExercise(allLogs)[l.exId];
       if (prev && score(l) > score(prev) + 0.000001) {
         if (!prs.some(p => p.exId === l.exId)) prs.push({ exId: l.exId, name: l.name, weight: l.weight, reps: l.reps });
@@ -2794,12 +2808,12 @@
     return `
       <div class="feedback-screen">
         <div class="eyebrow" style="color:#d97241; font-weight:700;">SESSION COMPLETED 🏆</div>
-        <h1 class="page-title" style="margin-top:4px;">Great work on Workout ${esc(a.session)}.</h1>
-        <p class="lead">${doneCount} of ${tasks.length} sets completed${skippedLogs.length ? ` (${skippedLogs.length} skipped)` : ''}. Review your workout feel and save to lock in your progress.</p>
+        <h1 class="page-title" style="margin-top:4px;">Great work on ${esc(a.standaloneTimed?a.sessionName:"Workout "+a.session)}.</h1>
+        <p class="lead">${a.standaloneTimed?(a.timedFinisher.completedRounds||0)+" rounds logged":doneCount+" of "+tasks.length+" sets completed"}${skippedLogs.length ? ` (${skippedLogs.length} skipped)` : ''}. Review your workout feel and save to lock in your progress.</p>
 
         <div class="three-stat section mt16" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;">
           <div class="metric card" style="text-align:center; padding:12px;">
-            <strong style="font-size:24px; color:#f5ede6;">${doneCount}<small style="font-size:14px; color:#94a3b8;">/${tasks.length}</small></strong>
+            <strong style="font-size:24px; color:#f5ede6;">${doneCount}${a.standaloneTimed?"":`<small style="font-size:14px; color:#94a3b8;">/${tasks.length}</small>`}</strong>
             <span style="font-size:11px; color:#94a3b8; display:block; margin-top:4px;">${skippedLogs.length ? 'Completed (' + skippedLogs.length + ' skp)' : 'Sets Logged'}</span>
           </div>
           <div class="metric card" style="text-align:center; padding:12px;">
@@ -2865,7 +2879,7 @@
   function completeWorkout(feel='good', notes=''){
     const a = state.active;
     if(!a) return;
-    if(a.timedFinisher&&!a.timedFinisher.completed){showToast('Finish your timed finisher before saving the workout.');return;}
+    if(a.timedFinisher&&!a.timedFinisher.completed){showToast('Finish your timed session before saving the workout.');return;}
     const doneLogs = (a.logs || []).filter(Boolean);
     if(!doneLogs.length){
       showToast('No sets were logged in this session.');
@@ -2907,7 +2921,7 @@
 
     const tasks = buildTasks(a.session);
     const completedSets = doneLogs.filter(l => l && !l.skipped).length;
-    const isPartial = completedSets < tasks.length;
+    const isPartial = a.standaloneTimed?false:completedSets < tasks.length;
 
     const lastLogTime = doneLogs.filter(l => l && l.loggedAt).map(l => l.loggedAt).sort().at(-1);
     const workoutStartedAt = a.startedAt || lastLogTime || new Date().toISOString();
@@ -2926,7 +2940,8 @@
       endedAt: workoutEndedAt,
       durationSeconds: Math.round(finalDuration),
       logs: doneLogs,
-      plannedSets: tasks.length,
+      plannedSets: a.standaloneTimed?completedSets:tasks.length,
+      ...(a.standaloneTimed?{standaloneTimed:true,timedFormat:a.timedFinisher.format,timedDuration:a.timedFinisher.duration,completedRounds:a.timedFinisher.completedRounds}:{}),
       isPartial: isPartial,
       feeling: feel,
       recovery: feel === 'tough' ? 72 : feel === 'normal' ? 48 : 36,
@@ -3158,6 +3173,7 @@
 
     const currentGrouped={};
     s.logs.forEach(l=>{
+      if(['emom','amrap'].includes(l.finisherFormat))return;
       const key=canonicalExercise(l.exId||l.name);
       if(!currentGrouped[key]) currentGrouped[key]={id:key,name:l.name,muscle:l.muscle,best:l,logs:[]};
       currentGrouped[key].logs.push(l);
@@ -3167,6 +3183,7 @@
     const prevGrouped={};
     if(previous&&Array.isArray(previous.logs)){
       previous.logs.forEach(l=>{
+        if(['emom','amrap'].includes(l.finisherFormat))return;
         const key=canonicalExercise(l.exId||l.name);
         if(!prevGrouped[key]) prevGrouped[key]={id:key,name:l.name,best:l};
         if(score(l)>score(prevGrouped[key].best)) prevGrouped[key].best=l;
@@ -3200,16 +3217,16 @@
     const completedLogs = (s.logs||[]).filter(l => !l.skipped);
     const skippedLogs = (s.logs||[]).filter(l => l.skipped);
     const vol = (s.logs||[]).reduce((a,l)=>a+setVolume(l),0);
-    const reps = completedLogs.reduce((a,l)=>a+l.reps,0);
+    const reps = completedLogs.reduce((a,l)=>a+((l.unit||window.REPRIVAL_EXERCISE_LIBRARY?.byId?.[l.exId]?.unit)==='seconds'?0:Number(l.reps)||0),0);
     const rir = completedLogs.filter(l=>l.rir!=null);
-    return `<div class="eyebrow">WORKOUT HISTORY · ${dateText(s.endedAt)}</div><h1 class="page-title">${esc(s.sessionName||'Full Body '+s.session)}</h1><p class="lead">Your complete session, set by set — plus what changed since your previous matching workout.</p><button type="button" class="btn outline" data-action="delete-workout" data-id="${esc(s.id)}" style="color:#f5a7a7">Delete this workout</button>
+    return `<div class="eyebrow">WORKOUT HISTORY · ${dateText(s.endedAt)}</div><h1 class="page-title">${esc(s.sessionName||'Full Body '+s.session)}</h1><p class="lead">${s.standaloneTimed?'Your rounds and total reps, saved independently of your main programme.':'Your complete session, set by set — plus what changed since your previous matching workout.'}</p><button type="button" class="btn outline" data-action="delete-workout" data-id="${esc(s.id)}" style="color:#f5a7a7">Delete this workout</button>
       <div class="three-stat section">
         <div class="metric"><strong>${completedLogs.length}${skippedLogs.length ? `<small>/${s.logs.length}</small>` : ''}</strong><span>${skippedLogs.length ? 'Completed (' + skippedLogs.length + ' skp)' : 'Working sets'}</span></div>
         <div class="metric"><strong>${fmt(reps)}</strong><span>Total reps</span></div>
         <div class="metric"><strong>${fmt(vol)}</strong><span>Kg volume</span></div>
       </div>
-      ${timedFinisherResults(completedLogs)}
-      ${card(`<div class="row"><h3>Compared with last Workout ${esc(s.session)}</h3><span class="label-tag">${comparison.previous?dateText(comparison.previous.endedAt||comparison.previous.startedAt):'First baseline'}</span></div>
+      ${timedFinisherResults(completedLogs,!!s.standaloneTimed)}
+      ${s.standaloneTimed?'':card(`<div class="row"><h3>Compared with last Workout ${esc(s.session)}</h3><span class="label-tag">${comparison.previous?dateText(comparison.previous.endedAt||comparison.previous.startedAt):'First baseline'}</span></div>
         ${comparison.previous?`<div class="journey-stats mt16"><div class="metric"><strong>${comparison.improved}</strong><span>Improved</span></div><div class="metric"><strong>${comparison.maintained}</strong><span>Maintained</span></div><div class="metric"><strong>${comparison.pbs}</strong><span>New PBs</span></div></div>`:'<p class="notice mt12">Your first session with this workout establishes a baseline. Complete it again to see what improved.</p>'}
         <div class="mt12">${comparison.entries.map(m=>{
           const label = m.direction === 'baseline' ? 'Baseline' : m.direction === 'improved' ? 'Improved' : m.direction === 'maintained' ? 'Maintained' : (m.anyTargetAchieved ? 'Target achieved' : 'Below previous');
@@ -3217,7 +3234,7 @@
           return `<div class="comparison-row"><div class="row"><strong>${esc(m.name)}</strong><span class="${colorClass}">${m.pb?'🏆 PB · ':''}${label}</span></div><p class="tiny muted">${m.old?esc(scoreLabel(m.old))+' → ':''}${esc(scoreLabel(m.best))}${m.change!=null?' · '+progressPct(m.change):''}${m.old&&m.old.rir!=null&&m.best.rir!=null?' · RIR '+m.old.rir+' → '+m.best.rir:''}</p></div>`;
         }).join('')}</div>
         <p class="fineprint">Compared using the strongest qualifying working set per movement. Fewer or extra sets do not imply weaker or stronger performance. Percentages are estimates, not direct strength measurements.</p>`,'section')}
-      ${card(`<h3>Workout takeaway</h3><p class="subhead">${comparison.previous?comparison.improved>0?`${comparison.improved} movements improved compared with the previous matching workout.${comparison.pbs?' You also achieved '+comparison.pbs+' new personal best'+(comparison.pbs===1?'':'s')+'.':''} Keep progressing within your target rep ranges.`:comparison.maintained>0?`You maintained performance on ${comparison.maintained} movements. Maintaining weight and reps can be a good outcome when fatigue or recovery varies.`:`This session was below your previous best-set performance on some movements. One session does not define your overall trend.`:'Your first recorded Workout '+esc(s.session)+' is now your reference for the next session.'}</p>`,'section')}
+      ${s.standaloneTimed?'':card(`<h3>Workout takeaway</h3><p class="subhead">${comparison.previous?comparison.improved>0?`${comparison.improved} movements improved compared with the previous matching workout.${comparison.pbs?' You also achieved '+comparison.pbs+' new personal best'+(comparison.pbs===1?'':'s')+'.':''} Keep progressing within your target rep ranges.`:comparison.maintained>0?`You maintained performance on ${comparison.maintained} movements. Maintaining weight and reps can be a good outcome when fatigue or recovery varies.`:`This session was below your previous best-set performance on some movements. One session does not define your overall trend.`:'Your first recorded Workout '+esc(s.session)+' is now your reference for the next session.'}</p>`,'section')}
       <div class="section">${btn('✎ Edit this completed workout','edit-history','outline full')}</div>
       ${card(`<div class="row"><h3>Session details</h3><span class="label-tag">${groups.length} movements</span></div><p class="subhead mt12">${rir.length?'Average RIR '+fmt(rir.reduce((n,l)=>n+l.rir,0)/rir.length):'Effort (RIR) not recorded'} · Suggested recovery ${s.recovery||48}h</p>
       `,'section')}
@@ -4750,6 +4767,20 @@
     save();page='workout';render();
     if(typeof window.scrollTo==='function')window.scrollTo({top:0,left:0,behavior:'instant'});
   }
+  function singleWorkoutScreen(){
+    if(state.active)return workout();
+    const p=profile(),format=['emom','amrap'].includes(p.singleWorkoutFormat)?p.singleWorkoutFormat:'kb';
+    if(format==='kb')return circuitScreen();
+    if(!p.singleTimedDraft||p.singleTimedDraft.format!==format||p.singleTimedDraft.exercises.some(e=>!window.RepRivalRelease20261130.candidates(format,p.equipment||[]).some(x=>x.id===e.id))){
+      p.singleTimedDraft={format,theme:'full',duration:format==='amrap'?10:5,exercises:[]};
+      generateFinisher(p.singleTimedDraft,null);save();
+    }
+    return singleWorkoutTabs(format)+finisherPlanner(p.singleTimedDraft,true);
+  }
+  function singleWorkoutTabs(format){
+    return `<div class="rr-kb-mode-switch" role="group" aria-label="Workout type"><button type="button" data-action="switch-workout-standard">Standard workout</button><button type="button" class="selected" aria-pressed="true">Single workout</button></div>
+    <div class="rr-finisher-setup" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0" role="group" aria-label="Single workout format">${[['kb','KB workout'],['amrap','AMRAP'],['emom','EMOM']].map(([id,label])=>`<button type="button" class="btn ${format===id?'primary':'outline'}" aria-pressed="${format===id}" data-action="single-workout-format" data-id="${id}" style="padding:10px 4px">${label}</button>`).join('')}</div>`;
+  }
   function circuitScreen(){
     const builder=window.RepRivalAdaptiveCircuits;
     const p=profile();
@@ -4764,9 +4795,7 @@
       choices.filter(e=>e.muscle===g).map(ex=>
       '<label class="rr-kb-pool-ex"><input name="circuitExercise" type="checkbox" value="'+esc(ex.id)+'" '+(checked.has(ex.id)?'checked':'')+'>'+
       '<span>'+esc(ex.name)+'</span></label>').join('')+'</div>').join('');
-    return '<div class="rr-kb-home"><div class="rr-kb-mode-switch" role="group" aria-label="Workout format">'+
-      '<button type="button" data-action="switch-workout-standard">Standard workout</button>'+
-      '<button type="button" class="selected" aria-pressed="true">Kettlebell circuit</button></div>'+
+    return '<div class="rr-kb-home">'+singleWorkoutTabs('kb')+
       '<div class="rr-kb-intro"><span class="eyebrow">QUICK WORKOUT · KETTLEBELL</span>'+
       '<h1>Ready for a circuit?</h1>'+
       '<p>Choose your focus and press Go. RepRival picks from your exercise pool and remembers your training.</p></div>'+
@@ -4881,7 +4910,7 @@
         '<div class="form-grid"><div class="field"><label for="adaptiveSessionCount">Workout blocks</label><select id="adaptiveSessionCount" data-adaptive-blocks>'+[2,3,4,5].map(n=>'<option value="'+n+'" '+((cfg.supersets||3)===n?'selected':'')+'>'+n+' blocks</option>').join('')+'</select></div>'+
         '<div class="field"><label for="adaptiveWeeklyGoal">Sessions / week</label><select id="adaptiveWeeklyGoal" data-adaptive-weekly>'+[2,3,4,5,6].map(n=>'<option value="'+n+'" '+((cfg.frequency||3)===n?'selected':'')+'>'+n+' per week</option>').join('')+'</select></div></div>'+
         '<button class="btn primary full mt12" data-action="adaptive-generate" '+(!cfg.active||state.active?'disabled':'')+' type="button">Generate next adaptive workout</button>','section')+
-      card('<div class="rr-circuit-entry"><div><div class="eyebrow">NEW · CIRCUIT TRAINING</div><h3>Kettlebell circuits</h3><p class="subhead">Quick ready-made full-body workouts or custom 2–8 exercise circuits. Choose rounds, reps, and rest. Logged into your own progress.</p></div><button class="btn primary" data-page="adaptive-circuit" type="button">Build kettlebell circuit →</button></div>','section')+
+      card('<div class="rr-circuit-entry"><div><div class="eyebrow">NEW · CIRCUIT TRAINING</div><h3>Single workouts</h3><p class="subhead">Plan a kettlebell circuit, AMRAP or EMOM without changing your programme rotation.</p></div><button class="btn primary" data-action="switch-workout-kb" type="button">Build single workout →</button></div>','section')+
       card('<section class="rr-adaptive-library" aria-label="Adaptive exercise preferences">'+
         '<div class="rr-adaptive-library-head"><div><div class="eyebrow">BUILD YOUR EXERCISE POOL</div><h3>Exercise preferences</h3><p class="subhead">One preference per exercise. Multi-muscle movements can appear under more than one group, but are never counted twice.</p></div><span class="label-tag">'+eligible.length+' available</span></div>'+
         '<div class="rr-adaptive-library-controls">'+
@@ -5353,7 +5382,7 @@
     else if(page==='exercises')body=exerciseBrowser();
     else if(page==='activate')body=activateScreen();
     else if(page==='adaptive-studio')body=adaptiveStudioScreen();
-    else if(page==='adaptive-circuit')body=circuitScreen();
+    else if(page==='adaptive-circuit')body=singleWorkoutScreen();
     else if(page==='adaptive-setup')body=adaptiveSetupScreen();
     else if(page==='adaptive-review')body=adaptiveReviewScreen();
     else if(page==='metrics')body=metricsScreen();
@@ -5659,9 +5688,10 @@
       a.taskIndex=n;a.stage='lift';a.restUntil=null;
       save();render();return;
     }
-    if(action.startsWith('finisher-')&&state.active?.finisherDraft){
-      const a=state.active,f=a.finisherDraft,lib=window.REPRIVAL_EXERCISE_LIBRARY,R=window.RepRivalRelease20261130;
- if(action==='finisher-shuffle'){generateFinisher();}
+    if(action.startsWith('finisher-')&&(state.active?.finisherDraft||(!state.active&&profile().workoutMode==='single'&&profile().singleTimedDraft))){
+      let a=state.active;
+      const standalone=!a,f=a?.finisherDraft||profile().singleTimedDraft,lib=window.REPRIVAL_EXERCISE_LIBRARY,R=window.RepRivalRelease20261130;
+ if(action==='finisher-shuffle'){generateFinisher(f,a);}
  if(action==='finisher-swap'){
    const i=Number(el.dataset.index),other=(f.exercises||[]).filter((x,j)=>j!==i).map(x=>x.id);
    const pool=R.candidates(f.format,profile().equipment||[]).filter(e=>!other.includes(e.id)&&e.id!==f.exercises[i]?.id);
@@ -5672,9 +5702,16 @@
    if(picked){f.exercises[i]=finisherEntry(picked,f.format);profile().finisherRecentIds=[picked.id,...(profile().finisherRecentIds||[])].slice(0,28);}
    else showToast('No compatible alternative found.');
  }
- if(action==='finisher-start'&&!a.finisherAdded){
-   if(!f.exercises?.length)return;
-    if(f.format==='emom'){const seconds=f.exercises.reduce((n,e)=>n+(e.unit==='seconds'?Number(e.reps):Number(e.reps)*(/rollout|lunge|row|thruster|burpee/.test(e.id)?3:2)),0)+8;if(seconds>50){showToast('EMOM target is too long. Reduce reps or hold duration to leave recovery.');return;}}
+ if(action==='finisher-start'&&!a?.finisherAdded){
+   if(f.exercises?.length!==(f.format==='sets'?f.count*2:3))return;
+   if(new Set(f.exercises.map(e=>e.id)).size!==f.exercises.length){showToast('Choose different movements for each slot.');return;}
+    if(f.format==='emom'){const seconds=estimatedEmomSeconds(f.exercises);if(seconds>50){showToast('EMOM target is too long. Reduce reps or hold duration to leave recovery.');return;}}
+    if(standalone){
+      if(!['emom','amrap'].includes(f.format))return;
+      const now=Date.now();
+      a=state.active={id:'timed-'+now,session:f.format.toUpperCase(),sessionName:f.duration+'-minute '+f.format.toUpperCase(),planId:'one-off',isOneOff:true,standaloneTimed:true,pairs:[],stage:'timed',taskIndex:0,logs:[],startedAt:new Date(now).toISOString(),lastStartTime:now,accumulatedTime:0,finisherDraft:structuredClone(f)};
+      page='workout';
+    }
     if(f.format==='sets'){
      const oldLength=buildTasks(a.session).length;
      for(let i=0;i<f.exercises.length;i+=2){
@@ -5692,23 +5729,24 @@
      a.finisherAdded=true;
    }
  }
- if(action==='finisher-round-complete'&&a.timedFinisher&&!a.timedFinisher.completed){
+ if(action==='finisher-round-complete'&&a?.timedFinisher&&!a.timedFinisher.completed){
    const t=a.timedFinisher,now=Date.now();
    if(!timedRoundAvailable(t,now))return;
    const round=(Number(t.completedRounds)||0)+1,when=new Date(now).toISOString();
    for(const entry of t.exercises){
      const ex=lib.byId[entry.id];if(!ex)continue;
-     a.logs.push({exId:ex.id,name:ex.name,muscle:ex.muscle,weight:entry.weight,reps:entry.reps,unit:ex.unit||"reps",...(ex.unit==="seconds"?{durationSeconds:entry.reps}:{}),rir:3,load:ex.load,pair:'FIN-TIMED',round,loggedAt:when,isFinisher:true,finisherFormat:t.format});
+     a.logs.push({exId:ex.id,name:ex.name,muscle:ex.muscle,weight:entry.weight,reps:entry.reps,unit:ex.unit||"reps",...(ex.unit==="seconds"?{durationSeconds:entry.reps}:{}),rir:3,load:ex.load,pair:a.standaloneTimed?'TIMED':'FIN-TIMED',round,loggedAt:when,isFinisher:!a.standaloneTimed,finisherFormat:t.format});
    }
    t.completedRounds=round;t.lastRoundAt=now;
    if(t.format==='emom')t.lastLoggedMinute=Math.floor(Math.max(0,now-t.startedAt)/60000);
  }
- if(action==='finisher-log-timed'&&a.timedFinisher&&!a.timedFinisher.completed){
-   a.timedFinisher.completed=true;
-   showToast('Timed finisher recorded');
+ if(action==='finisher-log-timed'&&a?.timedFinisher&&!a.timedFinisher.completed){
+   const t=a.timedFinisher;t.completed=true;
+   if(a.standaloneTimed){a.stage='feedback';a.accumulatedTime=Math.min(t.duration*60,Math.max(0,(Date.now()-t.startedAt)/1000));a.lastStartTime=null;}
+   showToast(a.standaloneTimed?'Timed workout recorded':'Timed finisher recorded');
  }
  save();render();
- if(action==='finisher-start'&&a.timedFinisher)document.querySelector('#timedFinisherPanel')?.scrollIntoView({block:'start'});
+ if(action==='finisher-start'&&a?.timedFinisher)document.querySelector('#timedFinisherPanel')?.scrollIntoView({block:'start'});
       return;
     }
 
@@ -6517,7 +6555,12 @@
     if(action==='import-v5')importV5Baseline();
     if(action==='open-generator'){openOneOffGeneratorModal();return;}
     if(action==='switch-workout-kb'){
-      profile().workoutMode='kb';save();page='workout';render();return;
+      if(state.active)return;
+      profile().workoutMode='single';save();page='workout';render();return;
+    }
+    if(action==='single-workout-format'){
+      if(state.active||!['kb','amrap','emom'].includes(el.dataset.id))return;
+      profile().singleWorkoutFormat=el.dataset.id;profile().workoutMode='single';save();page='workout';render();return;
     }
     if(action==='switch-workout-standard'){
       profile().workoutMode='standard';save();page='workout';render();return;
@@ -6645,7 +6688,7 @@
         const fresh=window.RepRivalAdaptiveCircuits.create({...settings,
           metrics,history:state.history,variant:(state.history||[]).filter(x=>x.isCircuit).length});
         profile().circuitSettings=settings;
-        profile().workoutMode='kb';
+        profile().workoutMode='single';profile().singleWorkoutFormat='kb';
         circuitDraft=fresh;
         circuitShuffleCount=0;
         save();
